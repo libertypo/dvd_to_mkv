@@ -315,7 +315,8 @@ class OperationController:
 
         def parse_listing(output: str) -> Listing:
             listing = parse_dvd_titles(
-                output, translate=self.hooks.ui.translate
+                output, translate=self.hooks.ui.translate,
+                minimum_minutes=inputs.minimum_minutes,
             )
             try:
                 operation = self.lifecycle.operation

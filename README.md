@@ -74,9 +74,9 @@ routes or prove which playlist is the main feature. Dummy, top-menu and
 repeated playlists are hidden by default; enable **Show dummy, top menu, and
 repeated playlists** to reveal them.
 
-DVD discovery excludes titles shorter than five minutes. Blu-ray Inspect uses
-the configured minimum duration, which defaults to zero minutes. If playlist
-analysis is unavailable, normal Inspect continues.
+DVD discovery and Blu-ray Inspect use the configured minimum duration, which
+defaults to zero minutes. If playlist analysis is unavailable, normal Inspect
+continues.
 Previews use mpv and its own track choices, not the copy selections.
 
 ## Copy several DVD titles

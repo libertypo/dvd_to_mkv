@@ -479,9 +479,12 @@ def parse_playlists(
 
 
 def parse_dvd_titles(
-    output: str, *, translate: Callable[[str], str] = identity
+    output: str, *, translate: Callable[[str], str] = identity,
+    minimum_minutes: int = 0,
 ) -> Listing:
     """Parse lsdvd JSON without treating long titles as confirmed features."""
+    if not 0 <= minimum_minutes <= 600:
+        raise ValueError("Invalid DVD title discovery minimum.")
     data: object = json.loads(output)
     if not isinstance(data, dict):
         raise TypeError("DVD title discovery did not return a title list.")
@@ -529,7 +532,7 @@ def parse_dvd_titles(
                 )
             counts.append(len(cast(list[object], value)))
         seen.add(number)
-        if duration < 5 * 60:
+        if duration < minimum_minutes * 60:
             short += 1
             continue
         audio_hints = _dvd_commentary_audio_hints(
@@ -551,15 +554,15 @@ def parse_dvd_titles(
         return Listing(
             warnings=[
                 f"Discovery excluded all {short} DVD title(s) shorter than"
-                " five minutes."
+                f" {minimum_minutes} minutes."
             ]
         )
     longest = max(record[1] for record in records)
     listing = Listing()
     if short:
         listing.warnings.append(
-            f"Discovery excluded {short} DVD title(s) shorter than five"
-            " minutes."
+            f"Discovery excluded {short} DVD title(s) shorter than"
+            f" {minimum_minutes} minutes."
         )
     for number, duration, chapters, audio, subtitles, audio_hints in records:
         seconds = int(duration)
