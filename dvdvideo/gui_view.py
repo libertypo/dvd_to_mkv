@@ -282,7 +282,7 @@ class WindowView:
         add_field_label(
             self.minlength_row, "_Minimum minutes", self.minimum_spin
         )
-        self.minimum_spin.set_value(5)
+        self.minimum_spin.set_value(0)
         self.minimum_spin.connect(
             "value-changed", self.callbacks.on_source_setting_changed
         )
