@@ -68,7 +68,8 @@ def show_first_notice(
     dismissed: Callable[[], None],
 ) -> None:
     dialog = ResponseWindow(
-        title=translate("Legal notice"), transient_for=parent
+        title=translate("we cannot dispense with the legalese pleasantries"),
+        transient_for=parent,
     )
     content = dialog.get_content_area()
     content.set_margin_top(12)

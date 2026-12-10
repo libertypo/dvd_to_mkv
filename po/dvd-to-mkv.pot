@@ -287,7 +287,7 @@ msgstr ""
 msgid "Legalese Pleasantries"
 msgstr ""
 
-msgid "Legal notice"
+msgid "we cannot dispense with the legalese pleasantries"
 msgstr ""
 
 msgid "Read the full legal notice."
