@@ -42,7 +42,7 @@ For Blu-ray, --playlist ID --list-streams lists stream PIDs for one playlist.
 Repeat --stream-id ID:PID to keep only those PIDs for that playlist (for example 0:0x1100).
 Playlists without --stream-id selections copy all streams.
 Use --list-playlists to show Blu-ray playlists at least MINUTES long
-(0-4294967295, default: 2).
+(0-4294967295, default: 0).
 Repeat --playlist ID to copy selected Blu-ray playlists. OUTPUT defaults to the
 current directory. With one playlist it may be a filename for the resolved
 format; otherwise it must be an existing directory.
@@ -114,7 +114,7 @@ output_format_set=false
 declare -A playlist_formats=()
 declare -A playlist_names=()
 warning_3d='3D content reported by disc. MKV and M2TS copies may omit the dependent view; 3D preservation is not verified.'
-minlength=5
+minlength=0
 minlength_set=false
 retries=0
 retries_set=false

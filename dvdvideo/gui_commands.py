@@ -32,7 +32,7 @@ class CommandInput:
     source: str
     is_bluray: bool
     inspect: bool = False
-    minimum_minutes: int = 5
+    minimum_minutes: int = 0
     output: str = ""
     output_format: str = "auto"
     selected: tuple[str, ...] = ()

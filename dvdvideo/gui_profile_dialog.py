@@ -168,7 +168,7 @@ class ProfileDialog(ResponseWindow):
         self.audio_entry.set_text("")
         self.subtitle_entry.set_text("")
         self.format_combo.set_active_id("auto")
-        self.minimum_spin.set_value(5)
+        self.minimum_spin.set_value(0)
         self.error_label.set_text("")
 
     def on_save_profile(self, *_args: object) -> None:

@@ -990,7 +990,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
             self.output_mode: bool = is_bluray
             self.view.output_entry.set_text(self.mode_outputs[is_bluray])
         self.invalidate_choosers()
-        self.view.minlength_row.set_visible(is_bluray)
         self.view.show_hidden_playlists_check.set_visible(is_bluray)
         self.view.inspect_streams_button.set_visible(is_bluray)
         self.view.streams_box.set_visible(is_bluray)
@@ -1660,7 +1659,7 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         )
         if not listing.rows:
             self.log(
-                "No DVD titles of at least five minutes were found; no shorter"
+                "No DVD titles matched the configured minimum duration; no"
                 " title was selected."
             )
         elif title not in {identifier for identifier, _label in listing.rows}:

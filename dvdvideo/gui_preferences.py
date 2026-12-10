@@ -65,14 +65,14 @@ class Profile:
     audio_languages: tuple[str, ...] = ()
     subtitle_languages: tuple[str, ...] = ()
     output_format: str = "auto"
-    minimum_minutes: int = 5
+    minimum_minutes: int = 0
 
 
 @dataclass
 class SourcePreferences:
     profile_name: str = DEFAULT_PROFILE_NAME
     output_format: str = "auto"
-    minimum_minutes: int = 5
+    minimum_minutes: int = 0
     dvd_streams: list[str] = field(default_factory=_new_string_list)
     playlists: list[str] = field(default_factory=_new_string_list)
     playlist_streams: dict[str, list[str]] = field(
@@ -558,7 +558,7 @@ class PreferencesStore:
                     source_data, "output_format", "auto"
                 ),
                 minimum_minutes=_optional_int(
-                    source_data, "minimum_minutes", 5
+                    source_data, "minimum_minutes", 0
                 ),
                 dvd_streams=_string_list(source_data, "dvd_streams"),
                 playlists=_string_list(source_data, "playlists"),
