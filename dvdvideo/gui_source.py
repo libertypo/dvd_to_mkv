@@ -20,11 +20,7 @@ import shutil
 import stat
 from collections.abc import Callable
 
-from dvdvideo.gui_support import (
-    ManagedProcess,
-    filename_stem,
-    strip_directory_suffix,
-)
+from dvdvideo.gui_support import ManagedProcess, filename_stem
 
 DISC_MARKERS: tuple[tuple[str, str, str], ...] = (
     ("BDMV", "INDEX.BDMV", "bluray"), ("VIDEO_TS", "VIDEO_TS.IFO", "dvd")
@@ -38,10 +34,9 @@ SOURCE_SYMLINK_ERROR: str = (
 
 
 def symlinked_source(source: str) -> bool:
-    # Remove directory suffixes without collapsing .. across symlink ancestors.
-    path = strip_directory_suffix(source)
+    # normpath drops a trailing slash so lstat sees the link, not its target.
     try:
-        if not stat.S_ISLNK(os.lstat(path).st_mode):
+        if not stat.S_ISLNK(os.lstat(os.path.normpath(source)).st_mode):
             return False
     except (OSError, ValueError):
         return False
@@ -69,7 +64,7 @@ def validate_source_links(source: str) -> None:
     def walk_error(error: OSError) -> None:
         raise error
 
-    source_folder = os.path.basename(strip_directory_suffix(source)).upper()
+    source_folder = os.path.basename(os.path.normpath(source)).upper()
     for folder, _marker, _kind in DISC_MARKERS:
         directories = (
             [source]
@@ -95,7 +90,7 @@ def validate_source_links(source: str) -> None:
 
 
 def source_name(source: str) -> str:
-    path = strip_directory_suffix(source)
+    path = os.path.normpath(source)
     if os.path.basename(path).upper() in ("BDMV", "VIDEO_TS"):
         path = os.path.dirname(path)
     name = os.path.basename(path)
@@ -107,7 +102,7 @@ def source_name(source: str) -> str:
 def find_entry(
     directory: str, name: str, accept: Callable[[str], bool]
 ) -> str | None:
-    # Disc folder matching ignores case; copies often use lowercase names.
+    # Match disc folders case-insensitively; copies often use lowercase names.
     found = None
     for entry in os.listdir(directory):
         path = os.path.join(directory, entry)
@@ -131,9 +126,7 @@ def detect_media(source: str, probe: ManagedProcess | None = None) -> str:
         raise RuntimeError(SOURCE_SYMLINK_ERROR)
     source_stat: os.stat_result = os.stat(source)
     if stat.S_ISDIR(source_stat.st_mode):
-        source_folder = os.path.basename(
-            strip_directory_suffix(source)
-        ).upper()
+        source_folder = os.path.basename(os.path.normpath(source)).upper()
         kinds: set[str] = set()
         for folder, marker, kind in DISC_MARKERS:
             folder_path = (

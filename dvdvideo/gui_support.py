@@ -35,21 +35,6 @@ _unreaped_helpers: set[subprocess.Popen[bytes]] = set()
 _unreaped_lock = threading.Lock()
 
 
-def absolute_path(path: str) -> str:
-    return path if os.path.isabs(path) else os.path.join(os.getcwd(), path)
-
-
-def strip_directory_suffix(path: str) -> str:
-    while path not in ("", "/"):
-        if path.endswith("/."):
-            path = path[:-2] or "/"
-        elif path.endswith("/"):
-            path = path[:-1]
-        else:
-            break
-    return path
-
-
 def _reap_helper(process: subprocess.Popen[bytes]) -> None:
     try:
         process.wait()
@@ -82,8 +67,8 @@ def copy_command_arguments(
 
 def filename_stem(name: str) -> str:
     name = re.sub(
-        r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e'
-        r'\u2066-\u2069]',
+        r'[<>:"/\\|?*\x00-\x1f\x7f-\x9f\u061c\u200e\u200f'
+        r'\u202a-\u202e\u2066-\u2069]',
         "_",
         name,
     ).strip(" .")
@@ -192,7 +177,6 @@ class ManagedProcess:
         cancelled_exit_code: int | None = None,
         stdout_bytes: Callable[[bytes], None] | None = None,
         max_stdout_bytes: int | None = None,
-        reset_timeout_on_stdout: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         self.check_cancelled()
         stdout_limit = (
@@ -221,7 +205,6 @@ class ManagedProcess:
         pipes_abandoned = False
         input_incomplete = False
         input_offset = 0
-        termination_notify = termination_log or log
         decoders = {
             channel: codecs.getincrementaldecoder("utf-8")(errors="replace")
             for channel in ("stdout", "stderr")
@@ -275,8 +258,8 @@ class ManagedProcess:
                             stdin.close()
                     if self.process.poll() is not None and terminating is None:
                         if self.group_exists():
-                            if termination_notify is not None:
-                                termination_notify(
+                            if log:
+                                log(
                                     "Stopping subprocess descendants remaining"
                                     " after command exit.\n"
                                 )
@@ -351,13 +334,6 @@ class ManagedProcess:
                             else 8192
                         )
                         data = os.read(key.fd, read_size)
-                        if (
-                            data
-                            and key.data == "stdout"
-                            and reset_timeout_on_stdout
-                            and not timed_out
-                        ):
-                            started = time.monotonic()
                         if bounded_stdout:
                             size += len(data)
                             if size > stdout_limit:
@@ -370,11 +346,7 @@ class ManagedProcess:
                                     "Subprocess stdout exceeded the"
                                     f" {stdout_limit}-byte limit."
                                 )
-                            if (
-                                stdout_bytes is not None
-                                and data
-                                and not (reset_timeout_on_stdout and timed_out)
-                            ):
+                            if stdout_bytes is not None and data:
                                 stdout_bytes(data)
                         text = (
                             decoders[key.data]
@@ -387,16 +359,7 @@ class ManagedProcess:
                             if key.data == "stderr" and stderr_log is not None
                             else log
                         )
-                        # Do not publish results after the inactivity deadline.
-                        if (
-                            callback
-                            and text
-                            and not (
-                                key.data == "stdout"
-                                and reset_timeout_on_stdout
-                                and timed_out
-                            )
-                        ):
+                        if callback and text:
                             callback(text)
                         if (
                             collect
@@ -415,7 +378,7 @@ class ManagedProcess:
                 returncode = self.process.wait()
             if timed_out and timeout is not None:
                 raise subprocess.TimeoutExpired(command, timeout)
-            # Only copy commands opt in: success confirms publication.
+            # Only copy commands opt in; success confirms publication.
             if not (
                 preserve_success_on_cancel
                 and returncode == 0
@@ -434,8 +397,8 @@ class ManagedProcess:
                     " request."
                 )
             if self.group_exists():
-                if termination_notify is not None:
-                    termination_notify(
+                if log:
+                    log(
                         "Stopping subprocess descendants remaining after"
                         " command exit.\n"
                     )
@@ -502,7 +465,7 @@ def validate_output_paths(
         paths.append(output + ".chapters.txt")
     for path in paths:
         operation.check_cancelled()
-        directory = os.path.dirname(path) or "."
+        directory = os.path.dirname(os.path.abspath(path))
         limit = os.pathconf(directory, "PC_NAME_MAX")
         operation.check_cancelled()
         if limit > 0 and len(os.fsencode(os.path.basename(path))) > limit:

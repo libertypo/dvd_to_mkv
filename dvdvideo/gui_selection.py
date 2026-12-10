@@ -205,7 +205,7 @@ class RestoredSourceSettings:
 
 @dataclass
 class SelectionCoordinator:
-    """Own source selections, inspection metadata, and profile state."""
+    """Own selections, inspection metadata, and profile application state."""
 
     selection_state: SelectionState = field(default_factory=SelectionState)
     active_source: str = ""

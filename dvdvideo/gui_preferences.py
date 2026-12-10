@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-# Keep ValueError for invalid data and the GUI's validation contract.
+# Keep ValueError for invalid persisted data and GUI validation.
 # ruff: noqa: TRY004
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ from dvdvideo.gui_preferences_io import (
     PreferenceSnapshot,
     write_preferences,
 )
-from dvdvideo.gui_support import absolute_path
 
 DEFAULT_PROFILE_NAME = "Default"
 VALID_OUTPUT_FORMATS = frozenset({"auto", "mkv", "m2ts"})
@@ -79,7 +78,7 @@ class SourcePreferences:
     playlist_streams: dict[str, list[str]] = field(
         default_factory=_new_string_list_map
     )
-    # Older records already contain explicit DVD selections, including empty.
+    # Older records contain explicit DVD selections, including empty ones.
     dvd_inspected: bool = True
     dvd_title: str = "1"
 
@@ -263,10 +262,7 @@ class PreferencesStore:
 
     @staticmethod
     def source_key(source: str) -> str:
-        path = absolute_path(source)
-        if ".." not in path.split(os.sep):
-            path = os.path.normpath(path)
-        return os.path.normcase(path)
+        return os.path.normcase(os.path.abspath(source))
 
     @property
     def profile_names(self) -> list[str]:

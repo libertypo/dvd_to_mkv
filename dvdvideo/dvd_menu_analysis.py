@@ -60,6 +60,7 @@ class _NavigationReferences:
     menu: set[int] = field(default_factory=set[int])
     buttons: set[int] = field(default_factory=set[int])
     conditional: int = 0
+    ambiguous: int = 0
 
 
 def _u16(data: bytes, offset: int) -> int:
@@ -280,20 +281,22 @@ def _resolve_command(
     title_sets: Mapping[int, tuple[int, int]],
     local_titles: Mapping[tuple[int, int], frozenset[int]],
     titleset: int | None,
-) -> tuple[int | None, bool]:
+) -> tuple[int | None, bool, bool]:
     instruction = int.from_bytes(raw, "big")
     if _bits(instruction, 63, 3) != 1 or _bits(instruction, 60, 1) != 1:
-        return None, False
+        return None, False, False
     command = _bits(instruction, 51, 4)
     conditional = _bits(instruction, 54, 3) != 0
     if command == 2:
         target = _bits(instruction, 22, 7)
-        return (target if target in title_sets else None), conditional
+        return (target if target in title_sets else None), conditional, False
     if command in (3, 5) and titleset is not None:
         local_title = _bits(instruction, 22, 7)
         candidates = local_titles.get((titleset, local_title), frozenset())
-        return (min(candidates) if candidates else None), conditional
-    return None, conditional
+        if len(candidates) > 1:
+            return None, conditional, True
+        return next(iter(candidates), None), conditional, False
+    return None, conditional, False
 
 
 def _record_commands(
@@ -308,9 +311,10 @@ def _record_commands(
         "button": references.buttons,
     }[role]
     for command in commands:
-        title, conditional = _resolve_command(
+        title, conditional, ambiguous = _resolve_command(
             command, title_sets, local_titles, titleset
         )
+        references.ambiguous += int(ambiguous)
         if title is not None:
             destinations.add(title)
             references.conditional += int(conditional)
@@ -475,6 +479,11 @@ def _analyze_records(
             f"{references.conditional} conditional menu/startup command(s)"
             " target titles; their conditions were not evaluated."
         )
+    if references.ambiguous:
+        warnings.append(
+            f"{references.ambiguous} menu command(s) target an ambiguous local"
+            " title; no global title was attributed."
+        )
     if cap_reached or scanned_sectors >= MAX_MENU_VOB_BYTES // SECTOR_SIZE:
         warnings.append(
             f"Menu NAV scan reached the {MAX_MENU_VOB_BYTES // (1024 * 1024)}"
@@ -486,7 +495,12 @@ def _analyze_records(
         and not references.buttons
     ):
         warnings.append(
-            "No fixed title-targeting startup or menu commands were found."
+            "No unambiguous title-targeting startup or menu commands were"
+            " found."
+            if references.ambiguous
+            else (
+                "No fixed title-targeting startup or menu commands were found."
+            )
         )
     return DvdMenuAnalysis(
         frozenset(references.startup),

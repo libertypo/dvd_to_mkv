@@ -23,14 +23,12 @@ from collections import deque
 
 MAX_PENDING_CHARS = 256 * 1024
 MAX_FLUSH_CHARS = 16 * 1024
-# GTK lays out each line as a whole; unbroken output would grow memory
-# without bound.
+# GTK lays out each line whole; unbroken output grows memory without bound.
 MAX_LOG_LINE_CHARS = 1024
-# C0/C1 controls (except tab and newline) and bidirectional overrides can
-# disguise external text.
+# Controls (except tab and newline) and bidi overrides can disguise text.
 UNSAFE_TEXT = re.compile(
-    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e"
-    "\u2066-\u2069\ud800-\udfff]"
+    "[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f"
+    "\u202a-\u202e\u2066-\u2069\ud800-\udfff]"
 )
 MEDIA_TIME = r"(\d{1,6}):([0-5]\d):([0-5]\d(?:\.\d+)?)"
 DURATION = re.compile(r"^\s*Duration: " + MEDIA_TIME)
@@ -48,7 +46,7 @@ def media_seconds(match: re.Match[str]) -> float:
 
 
 class MediaProgress:
-    """Track FFmpeg or Blu-ray extraction, not invented overall progress."""
+    """Track FFmpeg or Blu-ray extraction, not an overall percentage."""
 
     def __init__(self) -> None:
         self.pending = ""

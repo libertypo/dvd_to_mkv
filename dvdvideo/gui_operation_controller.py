@@ -17,6 +17,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 from collections.abc import Callable
@@ -58,7 +59,7 @@ from dvdvideo.gui_operations import (
 )
 from dvdvideo.gui_preferences import Profile, SourcePreferences
 from dvdvideo.gui_selection import SelectionCoordinator
-from dvdvideo.gui_support import ManagedProcess, absolute_path
+from dvdvideo.gui_support import ManagedProcess
 from dvdvideo.gui_translation import identity
 
 PLAYLIST_ANALYSIS_TIMEOUT = 60
@@ -99,7 +100,6 @@ class DialogHooks:
         [str, bool, str, list[str], int], None
     ]
     present_copy_summary: Callable[[str, Callable[[bool], None]], None]
-    present_ambiguous_output: Callable[[str, str, Callable[[str], None]], None]
 
 
 @dataclass(frozen=True)
@@ -311,7 +311,9 @@ class OperationController:
                 " available."
             )
             return
-        source = absolute_path(inputs.source)
+        source = os.path.abspath(inputs.source)
+        if os.path.basename(os.path.normpath(source)).upper() == "VIDEO_TS":
+            source = os.path.dirname(os.path.normpath(source))
 
         def parse_listing(output: str) -> Listing:
             listing = parse_dvd_titles(
@@ -342,7 +344,6 @@ class OperationController:
             listing_parser=parse_listing,
             timeout=60,
             quiet_stdout=True,
-            dvd_title_discovery=True,
         )
 
     def prepare_dvd_batch(self, titles: tuple[str, ...]) -> None:
@@ -848,57 +849,45 @@ class OperationController:
             token = object()
             self.pending_copy = token
 
-            def present(
-                summary: str,
-                reviewed_path: str,
-                reviewed_directory: bool,
-                reviewed_identity: tuple[int, int],
-            ) -> None:
-                def response(accepted: bool) -> None:
-                    if self.pending_copy is not token:
-                        self.hooks.runtime.log(
-                            "Ignored an outdated copy confirmation."
-                        )
-                        return
-                    self.pending_copy = None
-                    if not accepted:
-                        self.hooks.runtime.log(
-                            "Copy cancelled before extraction; selections were"
-                            " kept."
-                        )
-                        return
-                    current = self.hooks.get_inputs()
-                    if (
-                        self.lifecycle.running
-                        or self.lifecycle.closing
-                        or current.detecting
-                        or current.generation != generation
-                        or current.source != inputs.source
-                        or current.is_bluray != inputs.is_bluray
-                        or self.selection.requires_reinspection
-                        or current.output_format != inputs.output_format
-                        or self.command() != command
-                        or self.output_snapshot() != output
-                        or self.copy_tracks_summary(current)
-                        != (tracks, warnings)
-                    ):
-                        self.hooks.runtime.log(
-                            "Copy not started because the source, settings, or"
-                            " operation changed. Review the summary again."
-                        )
-                        return
-                    reviewed = replace(
-                        output,
-                        reviewed_path=reviewed_path,
-                        reviewed_directory=reviewed_directory,
-                        reviewed_identity=reviewed_identity,
+            def response(accepted: bool) -> None:
+                if self.pending_copy is not token:
+                    self.hooks.runtime.log(
+                        "Ignored an outdated copy confirmation."
                     )
-                    self.start(
-                        command,
-                        output_snapshot=reviewed,
-                        output_argument_index=plan.output_index,
+                    return
+                self.pending_copy = None
+                if not accepted:
+                    self.hooks.runtime.log(
+                        "Copy cancelled before extraction; selections were"
+                        " kept."
                     )
+                    return
+                current = self.hooks.get_inputs()
+                if (
+                    self.lifecycle.running
+                    or self.lifecycle.closing
+                    or current.detecting
+                    or current.generation != generation
+                    or current.source != inputs.source
+                    or current.is_bluray != inputs.is_bluray
+                    or self.selection.requires_reinspection
+                    or current.output_format != inputs.output_format
+                    or self.command() != command
+                    or self.output_snapshot() != output
+                    or self.copy_tracks_summary(current) != (tracks, warnings)
+                ):
+                    self.hooks.runtime.log(
+                        "Copy not started because the source, settings, or"
+                        " operation changed. Review the summary again."
+                    )
+                    return
+                self.start(
+                    command,
+                    output_snapshot=output,
+                    output_argument_index=plan.output_index,
+                )
 
+            def present(summary: str) -> None:
                 self.hooks.ui.set_status("Awaiting copy confirmation")
                 for warning in warnings:
                     self.hooks.runtime.log(warning)
@@ -906,58 +895,12 @@ class OperationController:
                     summary + "\n\n" + tracks, response
                 )
 
-            def ambiguous(resolved: str) -> None:
-                def choose_file(choice: str) -> None:
-                    if self.pending_copy is not token:
-                        self.hooks.runtime.log(
-                            "Ignored an outdated output choice."
-                        )
-                        return
-                    self.pending_copy = None
-                    current = self.hooks.get_inputs()
-                    if (
-                        self.lifecycle.running
-                        or self.lifecycle.closing
-                        or current.detecting
-                        or current != inputs
-                        or self.selection.requires_reinspection
-                        or self.command() != command
-                        or self.output_snapshot() != output
-                        or self.copy_tracks_summary(current)
-                        != (tracks, warnings)
-                    ):
-                        self.hooks.runtime.log(
-                            "Output choice ignored because the source or"
-                            " settings changed."
-                        )
-                        return
-                    if choice == "cancel":
-                        return
-                    if choice == "directory":
-                        self.hooks.runtime.log(
-                            "Create or choose an existing output directory,"
-                            " then try copying again."
-                        )
-                        return
-                    if choice != "file":
-                        self.hooks.runtime.log(
-                            "Invalid output choice; copying was not started."
-                        )
-                        return
-                    self.hooks.ui.set_output_path(resolved)
-                    self.copy_selected()
-
-                self.hooks.dialogs.present_ambiguous_output(
-                    output.path, resolved, choose_file
-                )
-
             self.start(
                 command,
+                on_success=present,
                 output_snapshot=output,
                 summary_only=True,
-                on_copy_review=present,
                 output_argument_index=plan.output_index,
-                on_ambiguous_output=ambiguous,
             )
 
     def copy_tracks_summary(
@@ -1229,14 +1172,9 @@ class OperationController:
         timeout: float | None = None,
         quiet_stdout: bool = False,
         output_argument_index: int | None = None,
-        dvd_title_discovery: bool = False,
         analysis_command: list[str] | None = None,
         prepare_analysis_parser: (
             Callable[[str], Callable[[str], Listing]] | None
-        ) = None,
-        on_ambiguous_output: Callable[[str], None] | None = None,
-        on_copy_review: (
-            Callable[[str, str, bool, tuple[int, int]], None] | None
         ) = None,
     ) -> None:
         inputs = self.hooks.get_inputs()
@@ -1307,8 +1245,8 @@ class OperationController:
                     or "selection" in self.selection.restored_source.edited
                 )
             ),
-            known_device_source=(
-                self.hooks.runtime.is_known_device_source(source)
+            known_device_source=self.hooks.runtime.is_known_device_source(
+                source
             ),
             summary_only=summary_only,
             dvd_title=inputs.dvd_title,
@@ -1316,7 +1254,6 @@ class OperationController:
             quiet_stdout=quiet_stdout,
             language=inputs.language,
             output_argument_index=output_argument_index,
-            dvd_title_discovery=dvd_title_discovery,
         )
 
         def dispatch(action: Callable[[], object]) -> None:
@@ -1413,30 +1350,18 @@ class OperationController:
                         inspection_request, operation, hooks
                     )
             finally:
-                dispatch(
-                    lambda: self.finish_run(
-                        on_success if result.deliver_success else None,
-                        result.output,
-                        generation,
-                        source,
-                        is_bluray,
-                        result.status,
-                        result.listing,
-                        output_snapshot is not None and not summary_only,
-                        on_listing=(
-                            on_listing if result.deliver_success else None
-                        ),
-                        notification_kind=notification_kind,
-                        ambiguous_output=result.ambiguous_output,
-                        on_ambiguous_output=on_ambiguous_output,
-                        reviewed_path=result.reviewed_path,
-                        reviewed_directory=result.reviewed_directory,
-                        reviewed_identity=result.reviewed_identity,
-                        on_copy_review=(
-                            on_copy_review if result.deliver_success else None
-                        ),
-                    )
-                )
+                dispatch(lambda: self.finish_run(
+                    on_success if result.deliver_success else None,
+                    result.output,
+                    generation,
+                    source,
+                    is_bluray,
+                    result.status,
+                    result.listing,
+                    output_snapshot is not None and not summary_only,
+                    on_listing=on_listing if result.deliver_success else None,
+                    notification_kind=notification_kind,
+                ))
 
         if not self.hooks.runtime.start_worker(worker):
             self.finish_run(
@@ -1482,14 +1407,6 @@ class OperationController:
         *,
         on_listing: Callable[[Listing], None] | None = None,
         notification_kind: str | None = None,
-        ambiguous_output: str | None = None,
-        on_ambiguous_output: Callable[[str], None] | None = None,
-        reviewed_path: str | None = None,
-        reviewed_directory: bool | None = None,
-        reviewed_identity: tuple[int, int] | None = None,
-        on_copy_review: (
-            Callable[[str, str, bool, tuple[int, int]], None] | None
-        ) = None,
     ) -> None:
         inputs = self.hooks.get_inputs()
         if (
@@ -1509,8 +1426,6 @@ class OperationController:
                 status = "Cancelled"
             on_success = None
             on_listing = None
-            ambiguous_output = None
-            on_copy_review = None
         self.lifecycle.finish()
         self.hooks.ui.set_busy(False)
         self.hooks.ui.set_status(status)
@@ -1534,29 +1449,6 @@ class OperationController:
             self.hooks.ui.notify_completion(notification_kind, status)
         if status == "Verified":
             self.hooks.runtime.log(output.rstrip())
-        if ambiguous_output is not None:
-            if on_ambiguous_output is None:
-                self.hooks.runtime.log("Cannot resolve ambiguous output path.")
-            else:
-                on_ambiguous_output(ambiguous_output)
-            return
-        if on_copy_review is not None:
-            if (
-                reviewed_path is None
-                or reviewed_directory is None
-                or reviewed_identity is None
-            ):
-                self.hooks.runtime.log(
-                    "Copy summary did not contain a valid destination."
-                )
-            else:
-                on_copy_review(
-                    output,
-                    reviewed_path,
-                    reviewed_directory,
-                    reviewed_identity,
-                )
-            return
         if on_listing is not None and listing is not None:
             on_listing(listing)
         if on_success is not None:

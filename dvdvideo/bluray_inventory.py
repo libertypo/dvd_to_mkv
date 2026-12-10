@@ -20,6 +20,7 @@ from dvdvideo.gui_support import ManagedProcess
 
 MAX_PLAYLIST_BYTES = 16 * 1024 * 1024
 MAX_INVENTORY_BYTES = 64 * 1024 * 1024
+MAX_PARSED_RECORDS = 250_000
 MAX_ANALYSIS_OUTPUT_BYTES = 8 * 1024 * 1024
 PLAYLIST_PATH = re.compile(r"BDMV/PLAYLIST/([0-9]{5})\.mpls\Z", re.IGNORECASE)
 AUTHORING_INFO_PATH = "BDMV/JAR/10000/PLsInfo.txt"
@@ -130,6 +131,19 @@ SUBPATH_TYPE_NAMES = {
 }
 
 
+class _ParseBudget:
+    def __init__(self) -> None:
+        self.remaining = MAX_PARSED_RECORDS
+
+    def consume(self, count: int) -> None:
+        if count > self.remaining:
+            raise ValueError(
+                f'Parsed MPLS records exceed the {MAX_PARSED_RECORDS}-record'
+                ' aggregate limit.'
+            )
+        self.remaining -= count
+
+
 def _read_uint(
     data: bytes, offset: int, width: int, end: int, playlist: int
 ) -> int:
@@ -139,7 +153,7 @@ def _read_uint(
 
 
 def _parse_subplay_item(
-    data: bytes, start: int, end: int, playlist: int
+    data: bytes, start: int, end: int, playlist: int, budget: _ParseBudget,
 ) -> SubPlayItem:
     length = _read_uint(data, start, 2, end, playlist)
     item_start = start + 2
@@ -158,7 +172,7 @@ def _parse_subplay_item(
     out_time = _read_uint(data, item_start + 18, 4, item_end, playlist)
     if out_time < in_time:
         raise ValueError(f'{playlist:05}: sub-play-item ends before it starts')
-    clips = [clip_id.decode('ascii')]
+    clip_count = 1
     if data[item_start + 12] & 1:
         clip_count = _read_uint(data, item_start + 28, 1, item_end, playlist)
         if (
@@ -168,23 +182,27 @@ def _parse_subplay_item(
             raise ValueError(
                 f'{playlist:05}: invalid multi-clip sub-play-item'
             )
-        for index in range(clip_count - 1):
-            extra_start = item_start + 29 + index * 10
-            extra_clip = data[extra_start:extra_start + 5]
-            if (
-                not re.fullmatch(rb'[0-9]{5}', extra_clip)
-                or data[extra_start + 5 : extra_start + 9] != b'M2TS'
-            ):
-                raise ValueError(
-                    f'{playlist:05}: unsupported multi-clip reference'
-                )
-            clips.append(extra_clip.decode('ascii'))
+    budget.consume(clip_count)
+    clips = [clip_id.decode('ascii')]
+    for index in range(clip_count - 1):
+        extra_start = item_start + 29 + index * 10
+        extra_clip = data[extra_start:extra_start + 5]
+        if (
+            not re.fullmatch(rb'[0-9]{5}', extra_clip)
+            or data[extra_start + 5 : extra_start + 9] != b'M2TS'
+        ):
+            raise ValueError(
+                f'{playlist:05}: unsupported multi-clip reference'
+            )
+        clips.append(extra_clip.decode('ascii'))
     return {'clips': clips, 'in_45khz': in_time, 'out_45khz': out_time}
 
 
 def _parse_subpath_records(
     data: bytes, start: int, end: int, count: int, playlist: int, source: str,
+    budget: _ParseBudget,
 ) -> list[Subpath]:
+    budget.consume(count)
     result: list[Subpath] = []
     pos = start
     for _ in range(count):
@@ -196,10 +214,13 @@ def _parse_subpath_records(
         subpath_type = data[body_start + 1]
         repeat = bool(data[body_start + 3] & 1)
         item_count = data[body_start + 5]
+        budget.consume(item_count)
         item_pos = body_start + 6
         items: list[SubPlayItem] = []
         for _ in range(item_count):
-            item = _parse_subplay_item(data, item_pos, body_end, playlist)
+            item = _parse_subplay_item(
+                data, item_pos, body_end, playlist, budget
+            )
             items.append(item)
             item_pos += 2 + _read_uint(data, item_pos, 2, body_end, playlist)
         result.append(
@@ -218,7 +239,11 @@ def _parse_subpath_records(
 
 
 def _parse_subpath_extension(
-    data: bytes, start: int, entry_end: int, playlist: int,
+    data: bytes,
+    start: int,
+    entry_end: int,
+    playlist: int,
+    budget: _ParseBudget,
 ) -> list[Subpath]:
     length = _read_uint(data, start, 4, entry_end, playlist)
     block_end = start + 4 + length
@@ -228,11 +253,13 @@ def _parse_subpath_extension(
         )
     count = _read_uint(data, start + 4, 2, block_end, playlist)
     return _parse_subpath_records(
-        data, start + 6, block_end, count, playlist, 'extension_2_2',
+        data, start + 6, block_end, count, playlist, 'extension_2_2', budget,
     )
 
 
-def _parse_extensions(data: bytes, playlist: int) -> list[Subpath]:
+def _parse_extensions(
+    data: bytes, playlist: int, budget: _ParseBudget
+) -> list[Subpath]:
     extension_start = _read_uint(data, 16, 4, len(data), playlist)
     if extension_start == 0:
         return []
@@ -272,7 +299,7 @@ def _parse_extensions(data: bytes, playlist: int) -> list[Subpath]:
         if (entry_type, entry_version) == (2, 2):
             subpaths.extend(
                 _parse_subpath_extension(
-                    data, absolute_start, absolute_end, playlist
+                    data, absolute_start, absolute_end, playlist, budget
                 )
             )
     return subpaths
@@ -412,7 +439,7 @@ def variant_differences(
 
 
 def unique_clip_duration(clips: list[Clip]) -> int:
-    """Count referenced ranges once per clip, including partial overlaps."""
+    """Count each range once per clip, including partial overlaps."""
     ranges: dict[str, list[tuple[int, int]]] = {}
     for clip in clips:
         ranges.setdefault(clip['clip'], []).append(
@@ -491,8 +518,8 @@ def rank_groups(
                 ' (+10 points).'
             )
         uncertainty = [
-            'Experimental score is not a probability or proof of the correct'
-            ' feature.'
+            ('Experimental score is not a probability or proof of the correct'
+             ' feature.')
         ]
         if len(numbers) > 1:
             uncertainty.append(
@@ -637,7 +664,7 @@ def rank_groups(
 
 
 def shared_ordered_duration(first: list[Clip], second: list[Clip]) -> int:
-    """Find greatest one-to-one ordered overlap of base play-item ranges."""
+    """Find the greatest ordered one-to-one overlap of base play items."""
     if first == second:
         return sum(
             max(0, clip['out_45khz'] - clip['in_45khz']) for clip in first
@@ -832,6 +859,12 @@ def group_playlists(
 
 
 def parse_playlist(data: bytes, playlist: int) -> Playlist:
+    return _parse_playlist(data, playlist, _ParseBudget())
+
+
+def _parse_playlist(
+    data: bytes, playlist: int, budget: _ParseBudget
+) -> Playlist:
     if (
         len(data) < 20
         or data[:4] != b'MPLS'
@@ -846,6 +879,7 @@ def parse_playlist(data: bytes, playlist: int) -> Playlist:
         raise ValueError(f'{playlist:05}: invalid playlist section length')
     count = int.from_bytes(data[start + 6:start + 8], 'big')
     subpaths = int.from_bytes(data[start + 8:start + 10], 'big')
+    budget.consume(1 + count)
     pos = start + 10
     clips: list[Clip] = []
     for _ in range(count):
@@ -874,9 +908,9 @@ def parse_playlist(data: bytes, playlist: int) -> Playlist:
         )
         pos += size
     playlist_subpaths = _parse_subpath_records(
-        data, pos, end, subpaths, playlist, 'playlist',
+        data, pos, end, subpaths, playlist, 'playlist', budget,
     )
-    extended_subpaths = _parse_extensions(data, playlist)
+    extended_subpaths = _parse_extensions(data, playlist, budget)
     encoded = json.dumps(clips, sort_keys=True, separators=(',', ':')).encode(
         'ascii'
     )
@@ -899,7 +933,7 @@ def run_command(
 ) -> bytes:
     try:
         data = bytearray()
-        # The enclosing analyzer owns the group, so cancellation reaches 7z.
+        # The analyzer owns the group so GUI cancellation also reaches 7z.
         managed = ManagedProcess(start_new_session=False).run(
             args,
             timeout=60,
@@ -1073,8 +1107,9 @@ def inventory(
             f' {source}'
         )
     parsed: list[Playlist] = []
+    budget = _ParseBudget()
     for number, data in playlists:
-        parsed.append(parse_playlist(data, number))
+        parsed.append(_parse_playlist(data, number, budget))
         del data
     if not parsed:
         raise ValueError('No MPLS playlists found')

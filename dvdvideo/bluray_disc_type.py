@@ -1,7 +1,4 @@
-"""Identify HDMV, BD-J, or mixed Blu-ray navigation.
-
-This does not run disc code.
-"""
+"""Identify HDMV, BD-J or mixed navigation without running disc code."""
 
 import argparse
 import re

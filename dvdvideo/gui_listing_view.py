@@ -21,8 +21,6 @@ from collections.abc import Callable, Collection, Iterable
 
 import gi
 
-# GTK's version must be selected before GTK-dependent imports.
-# ruff: noqa: E402
 gi.require_version("Gtk", "4.0")
 
 from gi.repository import (
@@ -338,13 +336,13 @@ class ListingView:
                 if identifier not in excluded
                 and (self.show_unselected or row.get_active())
             ]
-            # Keep existing bindings and focus when membership did not change.
+            # Keep bindings and keyboard focus when membership is unchanged.
             if visible != model.rows:
                 focused = next(
                     (
                         index
                         for index, (row, _identifier) in enumerate(model.rows)
-                        if row.widget is not None and row.widget.has_focus()
+                        if row.widget is not None and row.widget.is_focus()
                     ),
                     None,
                 )

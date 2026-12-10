@@ -13,8 +13,6 @@ from typing import Any
 
 import gi
 
-# GTK's version must be selected before GTK-dependent imports.
-# ruff: noqa: E402
 gi.require_version("Gtk", "4.0")
 
 from gi.repository import Gio, GLib, Gtk  # type: ignore[reportMissingModuleSource]  # noqa: I001
@@ -78,11 +76,13 @@ from dvdvideo.optical_drives import OpticalDrive
 SCRIPT_PATH: str = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "dvd-to-mkv.sh"
 )
+
+
 MAX_LOG_CHARS: int = 512 * 1024
 LOG_FOLLOW_THRESHOLD: int = 16
 PREFERENCES_CLOSE_WAIT: float = 5
 PREFERENCES_LOAD_WAIT: int = 5
-# Inspection output comes from untrusted discs; keep lists and labels bounded.
+# Inspection output comes from untrusted discs; bound the lists and labels.
 MAX_LABEL_CHARS: int = 200
 
 
@@ -397,7 +397,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
                             translate=self.translate,
                         ).present()
                     ),
-                    present_ambiguous_output=self.present_ambiguous_output,
                 ),
                 ui=OperationUiHooks(
                     log_inspect_action=self.log_inspect_action,
@@ -488,10 +487,17 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
                     ),
                     remove_timeout=lambda timeout: GLib.source_remove(timeout),
                     start_worker=lambda worker: self.start_worker(worker),
-                    dispatch_detection=lambda source, generation, media, error,
-                    device: GLib.idle_add(
-                        self.finish_detection, source, generation, media,
-                        error, device,
+                    dispatch_detection=(
+                        lambda source, generation, media, error, device: (
+                            GLib.idle_add(
+                                self.finish_detection,
+                                source,
+                                generation,
+                                media,
+                                error,
+                                device,
+                            )
+                        )
                     ),
                     dispatch_exclude_device=lambda source, generation: (
                         GLib.idle_add(
@@ -578,7 +584,8 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
                 if error.name != "dvd_to_mkv_click_diagnostics":
                     raise
                 self.log(
-                    "Click diagnostics are unavailable in this installation."
+                    "Click diagnostics unavailable: install"
+                    " dvd_to_mkv_click_diagnostics on the Python import path."
                 )
                 return
 
@@ -1443,7 +1450,7 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
                 " interface responsive.]\n"
                 + text
             )
-            # Start the notice on its own line, not an unfinished one.
+            # Keep the notice separate from an unfinished line.
             end: Gtk.TextIter = self.view.log_buffer.get_end_iter()
             if end.backward_char() and end.get_char() != "\n":
                 text = "\n" + text
@@ -1456,17 +1463,7 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         self.operation_controller.inspect()
 
     def discover_dvd_titles(self, *_args: Any) -> None:
-        def discovered(listing: Listing) -> None:
-            previous_title = self.selection.dvd_title
-            self.load_dvd_titles(listing)
-            title = self.selection.dvd_title
-            if title and title != previous_title:
-                self.log(
-                    f"DVD title {title} selected; inspecting its streams."
-                )
-                self.inspect()
-
-        self.operation_controller.discover_dvd_titles(discovered)
+        self.operation_controller.discover_dvd_titles()
 
     def choose_dvd_batch(self, *_args: Any) -> None:
         def discovered(listing: Listing) -> None:
@@ -1650,8 +1647,8 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
             if selected:
                 self.save_current_source_preferences()
             self.log(
-                "DVD title changed during discovery; old track selections were"
-                " cleared."
+                "DVD title changed during discovery; inspect its streams"
+                " before selecting tracks."
             )
         for warning in listing.warnings:
             self.log(warning)
@@ -1818,51 +1815,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
 
     def show_verify_dialog(self, *_args: Any) -> None:
         self.operation_controller.show_verify_dialog()
-
-    def present_ambiguous_output(
-        self, path: str, resolved: str, respond: Callable[[str], None],
-    ) -> None:
-        dialog = ResponseWindow(
-            title=self.translate("Choose output type"), transient_for=self
-        )
-        content = dialog.get_content_area()
-        content.set_margin_top(12)
-        content.set_margin_start(12)
-        content.set_margin_end(12)
-        content.append(
-            Gtk.Label(
-                label=self.translate(
-                    "The output path does not exist and does not end in .mkv"
-                    " or .m2ts:\n{path}\n\nUse it as a file named {resolved},"
-                    " or choose Directory to create or select an existing"
-                    " directory before retrying."
-                ).format(path=clean_text(path), resolved=clean_text(resolved)),
-                wrap=True,
-                xalign=0,
-            )
-        )
-        dialog.add_button(
-            self.translate("Cancel"), Gtk.ResponseType.CANCEL,
-            tooltip=self.translate("Cancel"), default=True,
-        )
-        dialog.add_button(
-            self.translate("Directory"), Gtk.ResponseType.REJECT,
-            tooltip=self.translate("Choose an existing output directory"),
-        )
-        dialog.add_button(
-            self.translate("Use as file"), Gtk.ResponseType.ACCEPT,
-            tooltip=self.translate("Use the displayed output filename"),
-        )
-
-        def response(window: ResponseWindow, result: int) -> None:
-            window.destroy()
-            respond(
-                "file" if result == Gtk.ResponseType.ACCEPT else
-                "directory" if result == Gtk.ResponseType.REJECT else "cancel"
-            )
-
-        dialog.connect("response", response)
-        dialog.present()
 
     def present_verification_dialog(
         self,
@@ -2161,7 +2113,7 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
     def finish_close(self) -> bool:
         if self.log_timer is None:
             return False
-        # Poll every 100 ms until workers and their subprocesses have stopped.
+        # Poll every 100 ms until workers and subprocesses have stopped.
         if self.lifecycle.busy():
             return True
         if (
@@ -2390,15 +2342,6 @@ class DvdToMkvApplication(Gtk.Application):
         self.withdraw_notification("operation-completion")
         window = self.props.active_window
         if not isinstance(window, DvdToMkvWindow):
-            window = next(
-                (
-                    item
-                    for item in self.get_windows()
-                    if isinstance(item, DvdToMkvWindow)
-                ),
-                None,
-            )
-        if window is None:
             window = DvdToMkvWindow(self)
         window.present()
 
@@ -2423,7 +2366,7 @@ class DvdToMkvApplication(Gtk.Application):
 
 if __name__ == "__main__":
     application: DvdToMkvApplication = DvdToMkvApplication()
-    # Use the normal close path for Ctrl+C and SIGTERM to stop subprocesses.
+    # Ctrl+C and SIGTERM use the close path to stop subprocesses.
     signal_sources: list[int] = [
         GLib.unix_signal_add(
             GLib.PRIORITY_DEFAULT, sig, application.request_shutdown

@@ -1,4 +1,4 @@
-"""Coordinate profile and source-preference UI without importing GTK."""
+"""Coordinate profile and source-preference UI workflows without GTK."""
 
 # @copyright: 2026 libertypo <libertypo@proton.me>
 # @license: GNU GPL-3

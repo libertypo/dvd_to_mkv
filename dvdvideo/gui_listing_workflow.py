@@ -35,19 +35,16 @@ from dvdvideo.gui_translation import identity
 class ListingPresenter(Protocol):
     show_unselected: bool
 
-    def render_rows(self, rows: Iterable[tuple[str, str, bool]]) -> None:
-        ...
+    def render_rows(self, rows: Iterable[tuple[str, str, bool]]) -> None: ...
 
-    def set_show_unselected(self, show: bool) -> None:
-        ...
+    def set_show_unselected(self, show: bool) -> None: ...
 
     def render_stream_rows(
         self,
         playlist: str,
         rows: Iterable[tuple[str, str]],
         selected: Collection[str],
-    ) -> None:
-        ...
+    ) -> None: ...
 
 
 @dataclass(frozen=True)
