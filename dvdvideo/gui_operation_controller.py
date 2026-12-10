@@ -250,9 +250,7 @@ class OperationController:
             source=source,
             is_bluray=is_bluray,
             inspect=inspect,
-            minimum_minutes=(
-                max(5, inputs.minimum_minutes) if is_bluray and inspect else 5
-            ),
+            minimum_minutes=inputs.minimum_minutes,
             output=inputs.output_path if not inspect else "",
             output_format=(
                 inputs.output_format or "auto"
@@ -317,7 +315,8 @@ class OperationController:
 
         def parse_listing(output: str) -> Listing:
             listing = parse_dvd_titles(
-                output, translate=self.hooks.ui.translate
+                output, translate=self.hooks.ui.translate,
+                minimum_minutes=inputs.minimum_minutes,
             )
             try:
                 operation = self.lifecycle.operation
@@ -620,11 +619,6 @@ class OperationController:
             return
         command = self.command(inspect=True)
         if command:
-            if inputs.is_bluray and inputs.minimum_minutes < 5:
-                self.hooks.runtime.log(
-                    "Inspect uses a five-minute minimum, overriding the lower"
-                    " saved or displayed cutoff. Saved settings are unchanged."
-                )
             requires_reinspection = self.selection.requires_reinspection
             try:
                 self.hooks.listing.clear_rows()
@@ -635,7 +629,7 @@ class OperationController:
                 if inputs.is_bluray:
                     return parse_playlists(
                         output, translate=self.hooks.ui.translate,
-                        minimum_minutes=max(5, inputs.minimum_minutes),
+                        minimum_minutes=inputs.minimum_minutes,
                     )
                 return parse_dvd_streams(output)
 
@@ -660,7 +654,7 @@ class OperationController:
                         output,
                         translate=self.hooks.ui.translate,
                         include_hints=False,
-                        minimum_minutes=max(5, inputs.minimum_minutes),
+                        minimum_minutes=inputs.minimum_minutes,
                         playlist_ranks=analysis.ranks,
                     )
                     return apply_playlist_analysis(
