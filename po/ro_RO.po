@@ -338,8 +338,8 @@ msgstr "Închide"
 msgid "Legalese Pleasantries"
 msgstr "Amabilități juridice"
 
-msgid "Legal notice"
-msgstr "Notificare juridică"
+msgid "we cannot dispense with the legalese pleasantries"
+msgstr "nu ne putem lipsi de amabilitățile juridice"
 
 msgid "Read the full legal notice."
 msgstr "Citește notificarea juridică integrală."
