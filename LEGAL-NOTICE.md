@@ -1,6 +1,6 @@
 # Legal notice and warranty disclaimer
 
-Unfortunately, we cannot dispense with the legalese, so here is the whole
+Unfortunately, **<u>we cannot dispense with the legalese pleasantries</u>**, so here is the whole
 shebang. Please read it before using the software.
 
 This project's intended purpose is **<u>personal use</u>**: backing up DVDs and Blu-rays
