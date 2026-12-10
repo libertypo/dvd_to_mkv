@@ -1221,8 +1221,8 @@ msgstr ""
 msgid "Legalese Pleasantries"
 msgstr "Convenevoli legali"
 
-msgid "Legal notice"
-msgstr "Avviso legale"
+msgid "we cannot dispense with the legalese pleasantries"
+msgstr "non possiamo fare a meno dei convenevoli legali"
 
 msgid "Read the full legal notice."
 msgstr "Leggi l'avviso legale completo."
