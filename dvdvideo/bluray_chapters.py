@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-# JSON schema violations use ValueError, matching CLI malformed-data handling.
+# JSON schema violations use the CLI's ValueError contract.
 # ruff: noqa: TRY004
 
 import argparse
@@ -24,6 +24,8 @@ import re
 import sys
 from pathlib import Path
 from typing import cast
+
+MAX_PLAYLIST_SIZE = 2**63 - 1
 
 
 def milliseconds(value: object) -> int:
@@ -51,12 +53,7 @@ def playlist_title(data: object, playlist: str) -> dict[object, object]:
             "Chapter metadata must describe the requested playlist only."
         )
     title = cast(dict[object, object], titles[0])
-    reported = str(title.get("playlist"))
-    if (
-        re.fullmatch(r"[0-9]{1,5}", playlist) is None
-        or re.fullmatch(r"[0-9]{1,5}", reported) is None
-        or int(reported) != int(playlist)
-    ):
+    if str(title.get("playlist")) != playlist:
         raise ValueError(
             "Chapter metadata must describe the requested playlist only."
         )
@@ -91,16 +88,15 @@ def export_chapters(data: object, playlist: str) -> tuple[str, str, int]:
     ):
         name = f"Chapter {index:03d}"
         metadata.append(
-            f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={start}\nEND={end}\n"
-            f"title={name}\n"
+            f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={start}\n"
+            f"END={end}\ntitle={name}\n"
         )
         hours, remainder = divmod(start, 3600000)
         minutes, remainder = divmod(remainder, 60000)
         seconds, fraction = divmod(remainder, 1000)
         timestamp = f"{hours:02d}:{minutes:02d}:{seconds:02d}.{fraction:03d}"
         sidecar.append(
-            f"CHAPTER{index:03d}={timestamp}\n"
-            f"CHAPTER{index:03d}NAME={name}\n"
+            f"CHAPTER{index:03d}={timestamp}\nCHAPTER{index:03d}NAME={name}\n"
         )
     return "".join(metadata), "".join(sidecar), len(starts)
 

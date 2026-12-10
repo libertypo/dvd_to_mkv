@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 import threading
 import traceback
@@ -34,15 +33,11 @@ from dvdvideo.gui_commands import (
 )
 from dvdvideo.gui_listing import Listing, parse_dvd_streams
 from dvdvideo.gui_preferences import Profile, select_tracks
-from dvdvideo.gui_preflight import (
-    SOURCE_UNPINNED_WARNING,
-    run_operation_preflight,
-)
+from dvdvideo.gui_preflight import run_operation_preflight
 from dvdvideo.gui_support import (
     ManagedProcess,
     OperationCancelled,
     copy_command_arguments,
-    strip_directory_suffix,
     validate_output_paths,
 )
 from dvdvideo.gui_translation import identity
@@ -59,9 +54,6 @@ class OutputSpec:
     name: str
     playlists: tuple[str, ...]
     formats: tuple[tuple[str, str], ...]
-    reviewed_path: str | None = None
-    reviewed_directory: bool | None = None
-    reviewed_identity: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -79,7 +71,6 @@ class DvdBatchJob:
     streams: tuple[str, ...]
     output: str
     track_summary: str = ""
-    reviewed_identity: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -103,7 +94,6 @@ class OperationRequest:
     language: str = "en"
     output_argument_index: int | None = None
     dvd_batch_copy: bool = False
-    dvd_title_discovery: bool = False
 
 
 @dataclass(frozen=True)
@@ -116,10 +106,6 @@ class OperationResult:
     batch_failures: tuple[str, ...] = ()
     batch_completed: tuple[str, ...] = ()
     copy_committed: bool = False
-    ambiguous_output: str | None = None
-    reviewed_path: str | None = None
-    reviewed_directory: bool | None = None
-    reviewed_identity: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -201,8 +187,6 @@ def execute_operation(
     command = list(request.command)
     details_requested = request.collect and "--disc-details" in command
     try:
-        if request.source and not request.summary_only:
-            hooks.log(hooks.translate(SOURCE_UNPINNED_WARNING))
         output_payload: dict[str, object] | None = None
         if request.output is not None:
             spec = request.output
@@ -246,15 +230,6 @@ def execute_operation(
                     " current choices and retry the operation."
                 )
                 return OperationResult("Failed")
-        if request.dvd_title_discovery:
-            if preflight is None or not preflight.source_classified:
-                raise RuntimeError(
-                    "DVD discovery could not classify the source."
-                )
-            if preflight.source_is_directory:
-                source = strip_directory_suffix(command[-1])
-                if os.path.basename(source).upper() == "VIDEO_TS":
-                    command[-1] = os.path.dirname(source) or "."
         if request.verification is not None:
             verification = request.verification
             output = verify_copy(
@@ -294,19 +269,6 @@ def execute_operation(
                     f" {preflight.output_error}"
                 )
                 return OperationResult("Failed")
-            if request.summary_only and preflight.ambiguous_output:
-                return OperationResult(
-                    "Completed", ambiguous_output=output_path
-                )
-            if spec.reviewed_path is not None and (
-                output_path != spec.reviewed_path
-                or directory_output != spec.reviewed_directory
-            ):
-                hooks.log(
-                    "The output destination changed after the copy summary;"
-                    " review it again."
-                )
-                return OperationResult("Failed")
             if output_path != spec.path:
                 output_index = request.output_argument_index
                 if (
@@ -322,42 +284,15 @@ def execute_operation(
                 if not request.summary_only:
                     hooks.output_changed(output_path)
             if request.summary_only:
-                if (
-                    preflight.copy_summary is None
-                    or preflight.reviewed_identity is None
-                ):
+                if preflight.copy_summary is None:
                     raise RuntimeError(
                         "Copy preflight did not return a summary"
                     )
                 return OperationResult(
-                    "Completed",
-                    preflight.copy_summary,
-                    deliver_success=True,
-                    reviewed_path=output_path,
-                    reviewed_directory=directory_output,
-                    reviewed_identity=preflight.reviewed_identity,
+                    "Completed", preflight.copy_summary, deliver_success=True
                 )
             if spec.is_bluray and spec.name and directory_output:
                 command[1:1] = ["--output-name", spec.name]
-            if spec.is_bluray and spec.reviewed_path is not None:
-                command[1:1] = [
-                    "--gui-output-mode",
-                    "directory" if spec.reviewed_directory else "file",
-                ]
-                command[1:1] = [
-                    item
-                    for playlist, output_format in spec.formats
-                    for item in (
-                        "--gui-reviewed-format",
-                        f"{playlist}:{output_format}",
-                    )
-                ]
-            if spec.reviewed_identity is not None:
-                device, inode = spec.reviewed_identity
-                command[1:1] = [
-                    "--gui-reviewed-directory",
-                    f"{device}:{inode}",
-                ]
             hooks.copy_started()
         if request.output is None:
             hooks.log("$ " + " ".join(command))
@@ -469,8 +404,8 @@ def execute_operation(
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         hooks.log(
             f"{(
-                'Verification' if request.verification is not None
-                else 'Operation'
+                'Verification'
+                if request.verification is not None else 'Operation'
             )}"
             f" failed: {error}"
         )
@@ -676,14 +611,7 @@ def review_dvd_batch(
             )
             skipped.append(job.title)
             continue
-        if result.reviewed_identity is None:
-            hooks.log(
-                f"DVD title {job.title}: copy summary did not identify its"
-                " output directory."
-            )
-            skipped.append(job.title)
-            continue
-        ready.append(replace(job, reviewed_identity=result.reviewed_identity))
+        ready.append(job)
         summaries.append(result.output + "\n" + job.track_summary)
     if not ready:
         hooks.log(
@@ -742,16 +670,7 @@ def execute_dvd_batch(
             replace(
                 request,
                 command=plan.arguments,
-                output=OutputSpec(
-                    job.output,
-                    False,
-                    "",
-                    (),
-                    (),
-                    job.output,
-                    False,
-                    job.reviewed_identity,
-                ),
+                output=OutputSpec(job.output, False, "", (), ()),
                 collect=False,
                 summary_only=False,
                 dvd_title=job.title,

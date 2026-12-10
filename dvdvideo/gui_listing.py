@@ -327,7 +327,8 @@ def _dvd_commentary_audio_hints(
                     translate(
                         DVD_NAVIGATION_LABELS["commentary_audio"]
                     ).format(
-                        language=language, channels=channels,
+                        language=language,
+                        channels=channels,
                     )
                 )
     return tuple(dict.fromkeys(hints))
@@ -443,8 +444,9 @@ def parse_playlists(
         for identifier, duration in durations.items():
             if (
                 duration == longest
-                and "Possible main feature (unverified)"
-                not in hints.get(identifier, [])
+                and "Possible main feature (unverified)" not in hints.get(
+                    identifier, []
+                )
             ):
                 hints.setdefault(identifier, []).append(
                     "Possible main feature (unverified)"
@@ -496,30 +498,26 @@ def parse_dvd_titles(
             raise TypeError("DVD title discovery returned an invalid title.")
         record = cast(dict[str, object], item)
         number, duration = record.get("ix"), record.get("length")
-        if (
-            not isinstance(number, int)
-            or isinstance(number, bool)
-            or not 1 <= number <= 99
-            or number in seen
-            or not isinstance(duration, (int, float))
-            or isinstance(duration, bool)
-        ):
-            raise ValueError(
-                "DVD title discovery returned an invalid title number or"
-                " duration."
-            )
         try:
-            duration = float(duration)
+            if (
+                not isinstance(number, int)
+                or isinstance(number, bool)
+                or not 1 <= number <= 99
+                or number in seen
+                or not isinstance(duration, (int, float))
+                or isinstance(duration, bool)
+                or not math.isfinite(duration)
+                or duration < 0
+            ):
+                raise ValueError(
+                    "DVD title discovery returned an invalid title number or"
+                    " duration."
+                )
         except OverflowError as error:
             raise ValueError(
                 "DVD title discovery returned an invalid title number or"
                 " duration."
             ) from error
-        if not math.isfinite(duration) or duration < 0:
-            raise ValueError(
-                "DVD title discovery returned an invalid title number or"
-                " duration."
-            )
         counts: list[int] = []
         for key in ("chapter", "audio", "subp"):
             value = record.get(key)
@@ -538,7 +536,7 @@ def parse_dvd_titles(
         records.append(
             (
                 str(number),
-                duration,
+                float(duration),
                 counts[0],
                 counts[1],
                 counts[2],
@@ -550,8 +548,10 @@ def parse_dvd_titles(
     if not records:
         return Listing(
             warnings=[
-                f"Discovery excluded all {short} DVD title(s) shorter than"
-                " five minutes."
+                (
+                    f"Discovery excluded all {short} DVD title(s) shorter than"
+                    " five minutes."
+                )
             ]
         )
     longest = max(record[1] for record in records)

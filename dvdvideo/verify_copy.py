@@ -34,11 +34,7 @@ from typing import cast
 
 from dvdvideo import gui_support
 from dvdvideo.gui_preferences import normalize_stream_pid
-from dvdvideo.gui_support import (
-    ManagedProcess,
-    OperationCancelled,
-    absolute_path,
-)
+from dvdvideo.gui_support import ManagedProcess, OperationCancelled
 
 HASH_LINE = re.compile(r"^\s*(\d+),\s*(\d+),\s*([0-9a-f]{64})(?:,.*)?$")
 TYPED_HASH_LINE = re.compile(
@@ -219,7 +215,9 @@ def _stable_input(
             os.stat(path)
         except FileNotFoundError:
             return
-        raise RuntimeError(f"Saved file changed during verification: {path}")
+        raise RuntimeError(
+            f"Saved file changed during verification: {path}"
+        ) from None
     try:
         initial = os.fstat(descriptor)
         if not stat.S_ISREG(initial.st_mode):
@@ -279,7 +277,7 @@ def _verify(
     if suffix not in (".mkv", ".m2ts") or (not bluray and suffix != ".mkv"):
         raise RuntimeError("Choose an MKV copy, or an M2TS copy for Blu-ray.")
     if not re.fullmatch(r"[0-9]{1,5}", title) or (
-        not bluray and not 1 <= int(title) <= 99
+        not bluray and int(title) == 0
     ):
         raise RuntimeError(
             "Enter a valid DVD title or Blu-ray playlist number."
@@ -310,7 +308,7 @@ def _verify(
     elif len({int(stream) for stream in streams}) != len(streams):
         raise RuntimeError("Duplicate DVD stream indexes are not allowed.")
 
-    source = absolute_path(source)
+    source = os.path.abspath(source)
     details = (
         f"  Source: {source}\n"
         f"  Saved copy: {copy}\n"

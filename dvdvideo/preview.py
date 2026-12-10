@@ -23,11 +23,7 @@ import subprocess
 from collections.abc import Callable
 
 from dvdvideo.gui_commands import validate_dvd_title
-from dvdvideo.gui_support import (
-    ManagedProcess,
-    absolute_path,
-    strip_directory_suffix,
-)
+from dvdvideo.gui_support import ManagedProcess
 
 
 def preview_command(
@@ -53,7 +49,7 @@ def preview_command(
         raise RuntimeError(
             "Select exactly one valid Blu-ray playlist to preview."
         )
-    path = absolute_path(source)
+    path = os.path.abspath(source)
     info = os.stat(path)
     if not (
         stat.S_ISREG(info.st_mode)
@@ -64,7 +60,6 @@ def preview_command(
             "Preview source must be a disc image, device, or disc folder."
         )
     if stat.S_ISDIR(info.st_mode):
-        path = strip_directory_suffix(path)
         folder = os.path.basename(path).upper()
         if is_bluray and folder == "BDMV":
             path = os.path.dirname(path)
@@ -102,7 +97,9 @@ def preview_command(
     if is_bluray:
         assert playlist is not None
         command += [
-            "--bluray-device=" + path, "--", f"bd://mpls/{int(playlist)}"
+            "--bluray-device=" + path,
+            "--",
+            f"bd://mpls/{int(playlist)}",
         ]
     else:
         # mpv's DVD title indices start at zero, unlike the copy backend.

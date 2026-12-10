@@ -28,7 +28,7 @@ MAX_PREFERENCES_BYTES = 4 * 1024 * 1024
 
 
 class PreferencesDurabilityError(OSError):
-    """Replacement committed, but crash durability could not be confirmed."""
+    """The replacement committed, but crash durability is unconfirmed."""
 
 
 def write_preferences(path: Path, data: dict[str, Any]) -> None:

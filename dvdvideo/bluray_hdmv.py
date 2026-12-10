@@ -115,8 +115,7 @@ def parse_movie_objects(data: bytes) -> MovieObjects:
                         if pc >= 2
                         else 0
                     )
-                    # A Goto or failed comparison may enter playback without
-                    # executing the Move.
+                    # A Goto or failed comparison can skip the Move.
                     assignment = (
                         pc > 0
                         and not has_indirect_goto
@@ -226,7 +225,7 @@ def analyze(
             playlist["clips"]
         ):
             grades[playlist["playlist"]].append("repeated")
-    # Keep register-derived hints from changing direct-reference ordering.
+    # Register-derived hints must not change direct-reference ordering.
     title_referenced = {
         number
         for entry in entries if entry.kind == "HDMV" and entry.role == "title"

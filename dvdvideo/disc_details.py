@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-# Malformed external metadata uses the listing helpers' ValueError contract.
+# Malformed metadata shares the listing helpers' ValueError contract.
 # ruff: noqa: TRY004
 
 import json
@@ -25,6 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import cast
 
+from dvdvideo.bluray_chapters import MAX_PLAYLIST_SIZE
 from dvdvideo.gui_listing import MAX_INSPECTION_ROWS, MAX_STREAM_ROWS
 from dvdvideo.gui_preferences import normalize_stream_pid
 from dvdvideo.gui_translation import identity
@@ -33,8 +34,8 @@ MAX_CHAPTERS = 2000
 MAX_VALUE_CHARS = 200
 MAX_REPORT_CHARS = 512 * 1024
 UNSAFE_TEXT = re.compile(
-    r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e"
-    r"\u2066-\u2069\ud800-\udfff]"
+    r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f"
+    r"\u2028-\u202e\u2066-\u2069\ud800-\udfff]"
 )
 
 
@@ -141,7 +142,7 @@ def _fields(
         if (
             not isinstance(size, int)
             or isinstance(size, bool)
-            or not 0 <= size <= 2**63 - 1
+            or not 0 <= size <= MAX_PLAYLIST_SIZE
         ):
             raise ValueError(
                 "Playlist size must be a non-negative 64-bit integer."

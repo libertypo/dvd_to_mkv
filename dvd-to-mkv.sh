@@ -113,7 +113,6 @@ output_format=auto
 output_format_set=false
 declare -A playlist_formats=()
 declare -A playlist_names=()
-declare -A gui_reviewed_formats=()
 warning_3d='3D content reported by disc. MKV and M2TS copies may omit the dependent view; 3D preservation is not verified.'
 minlength=5
 minlength_set=false
@@ -127,8 +126,6 @@ workspace_parent=
 publication_pending=false
 dvd_output_committed=false
 gui_dvd_batch=false
-gui_output_mode=
-gui_reviewed_directory=
 dvd_batch_cancelled_after_publication=false
 pending_output=
 pending_chapter_sidecar=
@@ -144,7 +141,7 @@ active_process_group=
 copy_launching=false
 copy_cancel_status=0
 readonly MAX_ARGUMENT_FILE_BYTES=$((16 * 1024 * 1024))
-readonly MAX_ARGUMENT_FILE_ARGUMENTS=425000
+readonly MAX_ARGUMENT_FILE_ARGUMENTS=225000
 readonly MAX_INSPECTION_BYTES=$((16 * 1024 * 1024))
 if ! IFS= read -r -d '' script_path < <(readlink -fz -- "$0") \
     || ! IFS= read -r -d '' module_directory < <(dirname -z -- "$script_path"); then
@@ -439,7 +436,7 @@ sys.exit(not all(type(stream["index"]) is int for stream in streams))
 
 pin_output_directory() {
     local output_directory=$1
-    local owner mode identity
+    local owner mode
 
     # Pin the directory before checking it: ancestor renames/symlink swaps must
     # not redirect subsequent writes or rollback to another directory.
@@ -448,12 +445,6 @@ pin_output_directory() {
         exit 1
     fi
     workspace_parent=/proc/$$/fd/$workspace_parent_fd
-    if [[ -n $gui_reviewed_directory ]]; then
-        if ! identity=$(stat -Lc '%d:%i' -- "$workspace_parent") || [[ $identity != "$gui_reviewed_directory" ]]; then
-            echo 'The output directory changed after the copy summary; review it again.' >&2
-            exit 1
-        fi
-    fi
     if [[ ! -d $workspace_parent ]] \
         || ! read -r owner mode < <(stat -Lc '%u %a' -- "$workspace_parent") \
         || [[ $owner != "$EUID" && $owner != 0 ]] \
@@ -709,35 +700,6 @@ while [[ $# -gt 0 ]]; do
             gui_dvd_batch=true
             shift
             ;;
-        --gui-output-mode)
-            if [[ $# -lt 2 || ! $2 =~ ^(file|directory)$ || -n $gui_output_mode ]]; then
-                echo '--gui-output-mode requires file or directory once.' >&2
-                exit 2
-            fi
-            gui_output_mode=$2
-            shift 2
-            ;;
-        --gui-reviewed-directory)
-            if [[ $# -lt 2 || ! $2 =~ ^[0-9]+:[0-9]+$ || -n $gui_reviewed_directory ]]; then
-                echo '--gui-reviewed-directory requires one device:inode identity.' >&2
-                exit 2
-            fi
-            gui_reviewed_directory=$2
-            shift 2
-            ;;
-        --gui-reviewed-format)
-            if [[ $# -lt 2 || ! $2 =~ ^([0-9]{1,5}):(mkv|m2ts)$ ]]; then
-                echo '--gui-reviewed-format requires a playlist ID and mkv or m2ts.' >&2
-                exit 2
-            fi
-            id=$((10#${BASH_REMATCH[1]}))
-            if [[ -v "gui_reviewed_formats[$id]" ]]; then
-                echo "Duplicate reviewed format for playlist $id." >&2
-                exit 2
-            fi
-            gui_reviewed_formats[$id]=${BASH_REMATCH[2]}
-            shift 2
-            ;;
         --list-streams)
             list_streams=true
             shift
@@ -912,19 +874,6 @@ done
 if [[ $gui_dvd_batch == true && ($media_type != dvd || $list_titles == true || $list_streams == true || $disc_details == true || $list_playlists == true) ]]; then
     echo '--gui-dvd-batch is only supported for DVD copying.' >&2
     exit 2
-fi
-if (( ${#gui_reviewed_formats[@]} )); then
-    if [[ $media_type != bluray || -z $gui_output_mode || $list_titles == true || $list_streams == true || $disc_details == true || $list_playlists == true ]] \
-        || (( ${#gui_reviewed_formats[@]} != ${#selected_playlists[@]} )); then
-        echo 'Reviewed formats require exactly one entry per selected Blu-ray playlist.' >&2
-        exit 2
-    fi
-    for id in "${selected_playlists[@]}"; do
-        if [[ ! -v "gui_reviewed_formats[$id]" ]]; then
-            echo "Missing reviewed format for playlist $id." >&2
-            exit 2
-        fi
-    done
 fi
 
 if [[ $list_titles == true && ($media_type == bluray || $list_streams == true || $list_playlists == true || $disc_details == true || ${#selected_streams[@]} -ne 0 || $retries_set == true || $# -ne 1) ]]; then
@@ -1150,7 +1099,9 @@ if [[ $media_type == bluray ]]; then
                 if ($rows | group_by(.[0] | pid_key) | any(.[]; length > 1)) then
                     error("Blu-ray stream metadata contains duplicate PIDs")
                 else $rows[] |
-                    map(if type == "string" then gsub("[\u0000-\u001f\u007f-\u009f\u2028\u2029]+"; " ") else . end) |
+                    map(if type == "string" then
+                        gsub("[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+"; " ")
+                        else . end) |
                     @tsv
                 end
             end' <<<"$stream_metadata")
@@ -1192,7 +1143,8 @@ if [[ $media_type == bluray ]]; then
                 (type == "number" or type == "string") and (tostring | test("\\A[0-9]{1,5}\\z"));
             def display_text:
                 if type == "string" then
-                    gsub("[\u000b\u000c\u001c-\u001e\u0085\u2028\u2029]"; " ")
+                    gsub("[\u000b\u000c\u001c-\u001e\u007f-\u009f\u2028\u2029]"; " ")
+                    | gsub("[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+"; " ")
                 else . end;
             def valid_chapter_count:
                 if type == "number" then isfinite and . >= 0 and . == floor
@@ -1271,18 +1223,10 @@ if [[ $media_type == bluray ]]; then
     if [[ $output_path == -* ]]; then
         output_path=./$output_path
     fi
-    if [[ $gui_output_mode == directory || ( -z $gui_output_mode && -d $output_path ) ]]; then
-        if [[ ! -d $output_path ]]; then
-            echo 'The reviewed output directory no longer exists; review the copy summary again.' >&2
-            exit 1
-        fi
+    if [[ -d $output_path ]]; then
         output_directory=$output_path
         output_file=
     elif [[ ${#selected_playlists[@]} -eq 1 ]]; then
-        if [[ $gui_output_mode == file && -d $output_path ]]; then
-            echo 'The reviewed output filename is now a directory; review the copy summary again.' >&2
-            exit 1
-        fi
         if [[ $output_path == */ ]]; then
             echo "Blu-ray output file must not end with '/': $output_path" >&2
             exit 2
@@ -1369,10 +1313,6 @@ if [[ $media_type == bluray ]]; then
                     echo "Playlist $playlist: MVC not verified in sample; retaining MKV output." >&2
                 fi
             fi
-        fi
-        if [[ -v "gui_reviewed_formats[$playlist]" && ${gui_reviewed_formats[$playlist]} != "$format" ]]; then
-            printf 'Playlist %s: automatic output format changed after review; review the copy again.\n' "$playlist" >&2
-            exit 1
         fi
         playlist_formats[$playlist]=$format
         if [[ -v "playlist_names[$playlist]" && ${playlist_names[$playlist],,} != *."$format" ]]; then

@@ -37,9 +37,14 @@ class ClickDiagnostics:
             f"{bounds.get_width():.0f},{bounds.get_height():.0f}"
             if positioned else "unavailable"
         )
-        self.log(f"[click-debug] {action}; {self.state()}, inspect-bounds={geometry}")
+        self.log(
+            f"[click-debug] {action}; {self.state()},"
+            f" inspect-bounds={geometry}"
+        )
 
-    def on_gesture_cancelled(self, _controller: Gtk.Gesture, _sequence: object) -> None:
+    def on_gesture_cancelled(
+        self, _controller: Gtk.Gesture, _sequence: object
+    ) -> None:
         self.log_action("pointer gesture cancelled")
 
     def on_gesture_stopped(self, _controller: Gtk.GestureClick) -> None:
@@ -55,10 +60,15 @@ class ClickDiagnostics:
     ) -> None:
         target = self.window.pick(x, y, Gtk.PickFlags.DEFAULT)
         inspect_target = target
-        while inspect_target is not None and inspect_target is not self.inspect_button:
+        while (
+            inspect_target is not None
+            and inspect_target is not self.inspect_button
+        ):
             inspect_target = inspect_target.get_parent()
         self.log_action(
-            f"{action} x={x:.0f} y={y:.0f} "
-            f"target={target.get_css_name() if target is not None else 'none'} "
-            f"inspect-target={inspect_target is not None}"
+            f"{action} x={x:.0f} y={y:.0f}"
+            f" target={(
+                target.get_css_name() if target is not None else 'none'
+            )}"
+            f" inspect-target={inspect_target is not None}"
         )

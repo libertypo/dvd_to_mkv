@@ -9,31 +9,15 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "Choose output type"
-msgstr ""
-
-msgid "The output path does not exist and does not end in .mkv or .m2ts:\n{path}\n\nUse it as a file named {resolved}, or choose Directory to create or select an existing directory before retrying."
-msgstr ""
-
-msgid "Directory"
-msgstr ""
-
-msgid "Choose an existing output directory"
-msgstr ""
-
-msgid "Use as file"
-msgstr ""
-
-msgid "Use the displayed output filename"
-msgstr ""
-
 msgid "Automatic (sample-based)"
 msgstr ""
 
 msgid "Original M2TS (unfiltered output)"
 msgstr ""
 
-msgid "Copy the playlist output without filtering; 3D preservation is not guaranteed."
+msgid ""
+"Copy the playlist output without filtering; 3D preservation is not "
+"guaranteed."
 msgstr ""
 
 msgid "Unfiltered playlist output (M2TS)."
@@ -48,16 +32,19 @@ msgstr ""
 msgid "Playlist {playlist}: copy unfiltered M2TS output?"
 msgstr ""
 
-msgid "Your filtered selection cannot be applied to M2TS. The playlist output may omit the 3D dependent view."
+msgid ""
+"Your filtered selection cannot be applied to M2TS. The playlist output may "
+"omit the 3D dependent view."
 msgstr ""
 
-msgid "Warning: The source is not pinned and may change or be replaced. Use a source protected from changes and keep the same disc inserted."
+msgid ""
+"Warning: MKV and M2TS copies may omit the 3D dependent view; 3D preservation "
+"is not verified."
 msgstr ""
 
-msgid "Warning: MKV and M2TS copies may omit the 3D dependent view; 3D preservation is not verified."
-msgstr ""
-
-msgid "M2TS contains the unfiltered playlist output; it may omit a 3D dependent view."
+msgid ""
+"M2TS contains the unfiltered playlist output; it may omit a 3D dependent "
+"view."
 msgstr ""
 
 msgid "Restart to apply the language. Some messages remain in English."
@@ -153,7 +140,9 @@ msgstr ""
 msgid "Show dummy, top menu, and repeated playlists"
 msgstr ""
 
-msgid "Show disc-labelled dummy and top menu playlists, and playlists with repeated video. Labels and repetition do not prove a playlist is unusable."
+msgid ""
+"Show disc-labelled dummy and top menu playlists, and playlists with repeated "
+"video. Labels and repetition do not prove a playlist is unusable."
 msgstr ""
 
 msgid "Hide unselected"
@@ -195,7 +184,9 @@ msgid "Title set contains director-commentary audio metadata (unverified)"
 msgstr ""
 
 #, python-brace-format
-msgid "Additional audio track: {language} ({channels} channels; possible commentary, unverified)"
+msgid ""
+"Additional audio track: {language} ({channels} channels; possible "
+"commentary, unverified)"
 msgstr ""
 
 msgid "Director-commentary audio metadata (unverified)"
@@ -282,21 +273,6 @@ msgid "Drives"
 msgstr ""
 
 msgid "Close"
-msgstr ""
-
-msgid "Legalese Pleasantries"
-msgstr ""
-
-msgid "Legal notice"
-msgstr ""
-
-msgid "Read the full legal notice."
-msgstr ""
-
-msgid "Close the legal notice."
-msgstr ""
-
-msgid "Use this software only where copying and any necessary decryption are lawful. The software is provided without warranty."
 msgstr ""
 
 msgid "Verify Existing Copy"
@@ -512,6 +488,9 @@ msgid "Cannot estimate playlist {playlist}: {error}"
 msgstr ""
 
 msgid "Invalid source size"
+msgstr ""
+
+msgid "Playlist size must be a non-negative 64-bit integer."
 msgstr ""
 
 msgid "Playlist {playlist} - {format}"
@@ -931,14 +910,16 @@ msgstr ""
 msgid "Review the selected content and output paths before copying."
 msgstr ""
 
-msgid "Select all inspected DVD tracks or Blu-ray playlists, including hidden items."
+msgid ""
+"Select all inspected DVD tracks or Blu-ray playlists, including hidden items."
 msgstr ""
 
 msgid ""
 "List the video, audio, and subtitle tracks in one selected Blu-ray playlist."
 msgstr ""
 
-msgid "Include every inspected track from the playlist, including hidden tracks."
+msgid ""
+"Include every inspected track from the playlist, including hidden tracks."
 msgstr ""
 
 msgid "Request cancellation of the current operation."
@@ -1008,4 +989,49 @@ msgid "Close now even if pending settings may be lost."
 msgstr ""
 
 msgid "Close without saving the pending settings."
+msgstr ""
+
+msgid "Choose output type"
+msgstr ""
+
+msgid ""
+"The output path does not exist and does not end in .mkv or .m2ts:\n"
+"{path}\n"
+"\n"
+"Use it as a file named {resolved}, or choose Directory to create or select "
+"an existing directory before retrying."
+msgstr ""
+
+msgid "Directory"
+msgstr ""
+
+msgid "Choose an existing output directory"
+msgstr ""
+
+msgid "Use as file"
+msgstr ""
+
+msgid "Use the displayed output filename"
+msgstr ""
+
+msgid ""
+"Warning: The source is not pinned and may change or be replaced. Use a "
+"source protected from changes and keep the same disc inserted."
+msgstr ""
+
+msgid "Legalese Pleasantries"
+msgstr ""
+
+msgid "Legal notice"
+msgstr ""
+
+msgid "Read the full legal notice."
+msgstr ""
+
+msgid "Close the legal notice."
+msgstr ""
+
+msgid ""
+"Use this software only where copying and any necessary decryption are "
+"lawful. The software is provided without warranty."
 msgstr ""

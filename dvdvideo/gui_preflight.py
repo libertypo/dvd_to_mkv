@@ -31,7 +31,7 @@ from types import FrameType
 from typing import cast
 
 from dvdvideo import gui_support
-from dvdvideo.bluray_chapters import playlist_title
+from dvdvideo.bluray_chapters import MAX_PLAYLIST_SIZE, playlist_title
 from dvdvideo.gui_commands import build_disc_details_command
 from dvdvideo.gui_source import validate_source_links
 from dvdvideo.gui_support import (
@@ -44,10 +44,6 @@ from dvdvideo.output_space import required_bytes, source_bytes
 from dvdvideo.preview import preview_command
 
 PREFLIGHT_TIMEOUT = 15
-SOURCE_UNPINNED_WARNING = (
-    "Warning: The source is not pinned and may change or be replaced. "
-    "Use a source protected from changes and keep the same disc inserted."
-)
 
 
 @dataclass(frozen=True)
@@ -59,9 +55,6 @@ class OperationPreflight:
     output_error: str | None = None
     source_classified: bool = False
     copy_summary: str | None = None
-    ambiguous_output: bool = False
-    source_is_directory: bool = False
-    reviewed_identity: tuple[int, int] | None = None
 
 
 def copy_summary(
@@ -77,14 +70,9 @@ def copy_summary(
     dvd_title: str = "1",
     *,
     translate: Callable[[str], str] = identity,
-    directory_fd: int | None = None,
 ) -> str:
-    absolute_source = (
-        source if os.path.isabs(source) else os.path.join(os.getcwd(), source)
-    )
     lines = [
-        translate("Source: {path}").format(path=absolute_source),
-        translate(SOURCE_UNPINNED_WARNING),
+        translate("Source: {path}").format(path=os.path.abspath(source)),
         "",
     ]
     if bluray:
@@ -127,35 +115,24 @@ def copy_summary(
             size = playlist_title(json.loads(result.stdout), playlist).get(
                 "filesize"
             )
-            if (
-                isinstance(size, bool)
-                or not isinstance(size, int)
-                or not 0 < size <= 2**63 - 1
-            ):
+            if isinstance(size, int) and size > MAX_PLAYLIST_SIZE:
                 raise ValueError(
-                    "Playlist size must be a positive integer no greater than"
-                    " 2^63 - 1."
+                    translate(
+                        "Playlist size must be a non-negative 64-bit integer."
+                    )
                 )
         else:
             size = source_bytes(source)
         need = required_bytes(size, output_format, is_bluray=bluray)
+        if not isinstance(size, int):
+            raise TypeError(translate("Invalid source size"))
         sizes.append((size, need))
         lines += [
-            (
-                translate("Playlist {playlist} - {format}")
-                if bluray
-                else translate("DVD title {playlist} - {format}")
-            ).format(
-                playlist=playlist,
-                format=output_format.upper(),
+            (translate("Playlist {playlist} - {format}") if bluray
+             else translate("DVD title {playlist} - {format}")).format(
+                playlist=playlist, format=output_format.upper(),
             ),
-            translate("Output: {path}").format(
-                path=(
-                    path
-                    if os.path.isabs(path)
-                    else os.path.join(os.getcwd(), path)
-                ),
-            ),
+            translate("Output: {path}").format(path=os.path.abspath(path)),
         ]
         if output_format == "m2ts":
             lines += [
@@ -166,12 +143,7 @@ def copy_summary(
                 translate(
                     "Chapter sidecar (if chapters exist): {path}"
                 ).format(
-                    path=(
-                        path
-                        if os.path.isabs(path)
-                        else os.path.join(os.getcwd(), path)
-                    )
-                    + ".chapters.txt",
+                    path=os.path.abspath(path) + ".chapters.txt",
                 ),
             ]
         lines.append("")
@@ -179,10 +151,8 @@ def copy_summary(
     for size, need in sizes:
         peak = max(peak, retained + need)
         retained += size + (size + 19) // 20
-    folder = output if directory else os.path.dirname(output) or "."
-    available = shutil.disk_usage(
-        directory_fd if directory_fd is not None else folder
-    ).free
+    folder = output if directory else os.path.dirname(os.path.abspath(output))
+    available = shutil.disk_usage(folder).free
     lines += [
         translate(
             "Estimated peak space including temporary files and reserve:"
@@ -235,7 +205,6 @@ def perform_preflight(
         )
 
     source_is_block_device = False
-    source_is_directory = False
     source_classified = False
     if source:
         validate_source_links(source)
@@ -246,7 +215,6 @@ def perform_preflight(
         else:
             source_classified = True
             source_is_block_device = stat.S_ISBLK(source_mode)
-            source_is_directory = stat.S_ISDIR(source_mode)
 
     command = None
     if is_preview:
@@ -262,8 +230,6 @@ def perform_preflight(
     output_path = None
     output_error = None
     summary = None
-    ambiguous_output = False
-    reviewed_identity = None
     if output is not None:
         spec = _object(output, "output settings")
         path, name, playlists, formats = (
@@ -292,14 +258,6 @@ def perform_preflight(
         format_strings = cast(dict[str, str], formats)
         output_path = path
         directory_output = os.path.isdir(path)
-        ambiguous_output = (
-            output_is_bluray
-            and not directory_output
-            and len(playlist_strings) == 1
-            and not os.path.lexists(path)
-            and os.path.splitext(path.rstrip("/"))[1].lower()
-            not in (".mkv", ".m2ts")
-        )
         if (
             output_is_bluray
             and not directory_output
@@ -311,98 +269,49 @@ def perform_preflight(
                     f" {playlist_strings[0]}"
                 )
             extension = "." + format_strings[playlist_strings[0]]
-            if ambiguous_output:
-                output_path = output_path.rstrip("/") + extension
-            elif os.path.splitext(output_path)[1].lower() != extension:
+            if os.path.splitext(output_path)[1].lower() != extension:
                 output_path = os.path.splitext(output_path)[0] + extension
-        summarize = spec.get("summarize") is True
-        if not (summarize and ambiguous_output):
-            try:
-                if summarize:
-                    folder = (
-                        output_path
-                        if directory_output
-                        else os.path.dirname(output_path) or "."
-                    )
-                    descriptor = os.open(
-                        folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
-                    )
-                    try:
-                        info = os.fstat(descriptor)
-                        pinned = f"/proc/self/fd/{descriptor}"
-                        checked_path = (
-                            pinned
-                            if directory_output
-                            else os.path.join(
-                                pinned, os.path.basename(output_path)
-                            )
-                        )
-                        validate_output_paths(
-                            checked_path,
-                            output_is_bluray,
-                            name,
-                            playlist_strings,
-                            operation,
-                            formats=format_strings,
-                        )
-                        script = spec.get("script")
-                        if not isinstance(script, str):
-                            raise ValueError("Missing copier for copy summary")  # noqa: TRY004
-                        language = spec.get("language", "en")
-                        if not isinstance(language, str) or language not in (
-                            "en",
-                            "system",
-                            "it_IT",
-                            "ro_RO",
-                        ):
-                            raise ValueError(
-                                "Invalid GUI language for copy summary"
-                            )
-                        summary = copy_summary(
-                            source,
-                            script,
-                            output_path,
-                            name,
-                            playlist_strings,
-                            format_strings,
-                            directory_output,
-                            output_is_bluray,
-                            operation,
-                            dvd_title,
-                            translate=load_translation(language).gettext,
-                            directory_fd=descriptor,
-                        )
-                        current = os.stat(folder)
-                        reviewed_identity = (info.st_dev, info.st_ino)
-                        if reviewed_identity != (
-                            current.st_dev,
-                            current.st_ino,
-                        ):
-                            raise ValueError(
-                                "The output directory changed while preparing"
-                                " the copy summary."
-                            )
-                    finally:
-                        os.close(descriptor)
-                else:
-                    validate_output_paths(
-                        output_path, output_is_bluray, name, playlist_strings,
-                        operation, formats=format_strings,
-                    )
-            except (OSError, ValueError) as error:
-                output_error = str(error)
+        try:
+            validate_output_paths(
+                output_path, output_is_bluray, name, playlist_strings,
+                operation, formats=format_strings,
+            )
+        except (OSError, ValueError) as error:
+            output_error = str(error)
+        if spec.get("summarize") is True and output_error is None:
+            script = spec.get("script")
+            if not isinstance(script, str):
+                raise ValueError("Missing copier for copy summary")
+            language = spec.get("language", "en")
+            if not isinstance(language, str) or language not in (
+                "en",
+                "system",
+                "it_IT",
+                "ro_RO",
+            ):
+                raise ValueError("Invalid GUI language for copy summary")
+            summary = copy_summary(
+                source,
+                script,
+                output_path,
+                name,
+                playlist_strings,
+                format_strings,
+                directory_output,
+                output_is_bluray,
+                operation,
+                dvd_title,
+                translate=load_translation(language).gettext,
+            )
 
     return {
         "source_is_block_device": source_is_block_device,
-        "source_is_directory": source_is_directory,
         "source_classified": source_classified,
         "directory_output": directory_output,
         "output_path": output_path,
-        "ambiguous_output": ambiguous_output,
         "preview_command": command,
         "output_error": output_error,
         "copy_summary": summary,
-        "reviewed_identity": reviewed_identity,
     }
 
 
@@ -460,29 +369,16 @@ def run_operation_preflight(
             raise RuntimeError("Operation preflight returned an invalid error")
         raise RuntimeError(error)
     source_is_block_device = data.get("source_is_block_device")
-    source_is_directory = data.get("source_is_directory")
     source_classified = data.get("source_classified")
     directory_output = data.get("directory_output")
     output_path = data.get("output_path")
     preview_result = data.get("preview_command")
     output_error = data.get("output_error")
     summary = data.get("copy_summary")
-    ambiguous_output = data.get("ambiguous_output", False)
-    reviewed_identity = data.get("reviewed_identity")
-    identity_values = (
-        cast(list[object], reviewed_identity)
-        if isinstance(reviewed_identity, list)
-        else None
-    )
     if (
         not isinstance(source_is_block_device, bool)
-        or not isinstance(source_is_directory, bool)
         or not isinstance(source_classified, bool)
         or (source_is_block_device and not source_classified)
-        or (
-            source_is_directory
-            and (not source_classified or source_is_block_device)
-        )
         or not isinstance(directory_output, bool)
         or (output_path is not None and not isinstance(output_path, str))
         or (
@@ -490,20 +386,6 @@ def run_operation_preflight(
         )
         or (output_error is not None and not isinstance(output_error, str))
         or (summary is not None and not isinstance(summary, str))
-        or not isinstance(ambiguous_output, bool)
-        or (
-            reviewed_identity is not None
-            and (
-                identity_values is None
-                or len(identity_values) != 2
-                or any(
-                    not isinstance(value, int)
-                    or isinstance(value, bool)
-                    or value < 0
-                    for value in identity_values
-                )
-            )
-        )
     ):
         raise RuntimeError("Operation preflight returned an invalid result")
     preview_values = (
@@ -527,13 +409,6 @@ def run_operation_preflight(
         output_error,
         source_classified,
         summary,
-        ambiguous_output,
-        source_is_directory,
-        (
-            (cast(int, identity_values[0]), cast(int, identity_values[1]))
-            if identity_values is not None
-            else None
-        ),
     )
 
 

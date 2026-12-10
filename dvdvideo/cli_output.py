@@ -1,6 +1,6 @@
 """Formatting helpers for the command-line DVD inspection reports."""
 
-# JSON schema violations use ValueError, as in Blu-ray inspection helpers.
+# JSON schema violations use the Blu-ray helpers' ValueError contract.
 # ruff: noqa: TRY004
 
 import json
@@ -8,7 +8,9 @@ import re
 import sys
 from typing import cast
 
-_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
+_CONTROL_CHARS = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+"
+)
 
 
 def _clean(value: object) -> str:

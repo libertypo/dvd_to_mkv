@@ -8,8 +8,6 @@ from typing import ClassVar
 
 import gi
 
-# GTK's version must be selected before GTK-dependent imports.
-# ruff: noqa: E402
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 
@@ -23,7 +21,7 @@ from dvdvideo.gui_translation import identity
 
 
 class Choice(Gtk.DropDown):
-    """A drop-down with stable identifiers separate from displayed labels."""
+    """A drop-down with stable identifiers separate from its labels."""
 
     __gsignals__: ClassVar[
         dict[str, tuple[GObject.SignalFlags, None, tuple[type, ...]]]
