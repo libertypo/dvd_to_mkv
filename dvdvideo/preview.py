@@ -90,7 +90,7 @@ def preview_command(
     operation.check_cancelled()
     command = [
         player, "--no-config", "--load-scripts=no", "--ytdl=no",
-        "--resume-playback=no", "--save-position-on-quit=no", "--disc-menu=no",
+        "--resume-playback=no", "--save-position-on-quit=no",
         "--idle=no", "--keep-open=no", "--input-terminal=no", "--terminal=yes",
         "--msg-level=all=warn", "--title=Disc preview (2D)",
     ]
