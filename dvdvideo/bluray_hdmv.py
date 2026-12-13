@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from dvdvideo.bluray_disc_type import (
 )
 from dvdvideo.bluray_inventory import (
     Inventory,
+    _analysis_progress,
     authoring_labels,
     format_analysis,
     inventory,
@@ -189,7 +191,10 @@ def navigation_grades(
 
 def analyze(
     source: Path, *, include_pairwise: bool = True,
+    progress: Callable[[str], None] | None = None,
 ) -> tuple[Inventory, dict[int, list[str]], list[str]]:
+    if progress is not None:
+        progress("Reading HDMV navigation metadata...")
     entries = parse_navigation_entries(
         read_disc_metadata(source, INDEX_PATH, MAX_INDEX_BYTES)
     )
@@ -200,8 +205,11 @@ def analyze(
         number for playlists in objects.playlists for number in playlists
     }
     result = inventory(
-        source, hdmv_referenced=referenced, include_pairwise=include_pairwise
+        source, hdmv_referenced=referenced, include_pairwise=include_pairwise,
+        progress=progress,
     )
+    if progress is not None:
+        progress("Evaluating HDMV navigation references...")
     register_referenced = {
         number
         for playlists in objects.register_playlists
@@ -254,9 +262,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result, grades, warnings = analyze(
-            args.source, include_pairwise=not args.gui_analysis
+            args.source, include_pairwise=not args.gui_analysis,
+            progress=_analysis_progress if args.gui_analysis else None,
         )
         if args.gui_analysis:
+            _analysis_progress("Reading disc-authored playlist labels...")
             labels = authoring_labels(args.source)
             data: object = {
                 "groups": [rank["playlists"] for rank in result["ranking"]],
@@ -284,6 +294,8 @@ def main() -> int:
             }
         json.dump(data, sys.stdout)
         print()
+        if args.gui_analysis:
+            _analysis_progress("Playlist analysis complete.")
     except (OSError, UnicodeError, ValueError) as error:
         print(f"HDMV analysis failed: {error}", file=sys.stderr)
         return 1

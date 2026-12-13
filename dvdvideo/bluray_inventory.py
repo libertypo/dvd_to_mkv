@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 from bisect import bisect_left, bisect_right
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from itertools import pairwise
 from pathlib import Path
 from typing import NotRequired, TypedDict, cast
@@ -1095,7 +1095,10 @@ def inventory(
     *,
     hdmv_referenced: set[int] | None = None,
     include_pairwise: bool = True,
+    progress: Callable[[str], None] | None = None,
 ) -> Inventory:
+    if progress is not None:
+        progress('Reading playlist metadata from the source...')
     source = normalize_bluray_source(source)
     if source.is_dir():
         playlists = _iter_directory_playlists(source)
@@ -1111,8 +1114,15 @@ def inventory(
     for number, data in playlists:
         parsed.append(_parse_playlist(data, number, budget))
         del data
+        if progress is not None and len(parsed) % 100 == 0:
+            progress(f'Read {len(parsed)} playlists so far.')
     if not parsed:
         raise ValueError('No MPLS playlists found')
+    if progress is not None:
+        progress(
+            f'Read {len(parsed)} playlists; querying bluray_info for'
+            ' disc metadata...'
+        )
     decoded: object = json.loads(
         run_command(['bluray_info', str(source), '--all', '--json'])
     )
@@ -1133,6 +1143,8 @@ def inventory(
         by_playlist.setdefault(number, []).append(title)
     for entry in parsed:
         entry['bluray_info'] = by_playlist.pop(entry['playlist'], [])
+    if progress is not None:
+        progress('Disc metadata received; grouping and ranking playlists...')
     groups, similarities, related_candidates = group_playlists(
         parsed, threshold_percent, include_pairwise=include_pairwise,
     )
@@ -1522,6 +1534,7 @@ def main() -> int:
             args.source,
             args.similarity,
             include_pairwise=not args.gui_analysis,
+            progress=_analysis_progress if args.gui_analysis else None,
         )
         if args.playlist:
             select_playlists(result, args.playlist)
@@ -1529,6 +1542,7 @@ def main() -> int:
             print(format_analysis(result, authoring_labels(args.source)))
             return 0
         if args.gui_analysis:
+            _analysis_progress('Reading disc-authored playlist labels...')
             labels = authoring_labels(args.source)
             json.dump(
                 {
@@ -1549,6 +1563,7 @@ def main() -> int:
                 sys.stdout,
             )
             print()
+            _analysis_progress('Playlist analysis complete.')
             return 0
     except (OSError, UnicodeError, ValueError) as error:
         print(f'Blu-ray inventory failed: {error}', file=sys.stderr)
@@ -1556,6 +1571,10 @@ def main() -> int:
     json.dump(result, sys.stdout, indent=2)
     print()
     return 0
+
+
+def _analysis_progress(message: str) -> None:
+    print(f'Playlist analysis: {message}', file=sys.stderr, flush=True)
 
 
 if __name__ == '__main__':

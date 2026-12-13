@@ -122,6 +122,12 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
+        if args.gui_analysis:
+            print(
+                "Playlist analysis: Detecting disc navigation type...",
+                file=sys.stderr,
+                flush=True,
+            )
         kind = detect_disc_type(args.source)
         if args.gui_analysis:
             module = (
