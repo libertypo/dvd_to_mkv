@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterator
 from itertools import pairwise
@@ -993,7 +994,12 @@ def read_image_metadata(source: Path, path: str, size: int) -> bytes:
     return data
 
 
-def _iter_image_playlists(source: Path) -> Iterator[tuple[int, bytes]]:
+def _iter_image_playlists(
+    source: Path, *, progress: Callable[[str], None] | None = None,
+) -> Iterator[tuple[int, bytes]]:
+    started = time.monotonic()
+    if progress is not None:
+        progress(f'Listing BDMV/PLAYLIST/*.mpls with 7z from {str(source)!r}...')
     records: list[tuple[int, str, int]] = []
     for path, size in image_metadata_records(
         source, 'BDMV/PLAYLIST/*.mpls', MAX_PLAYLIST_BYTES
@@ -1009,8 +1015,26 @@ def _iter_image_playlists(source: Path) -> Iterator[tuple[int, bytes]]:
             f'Playlist metadata exceeds the {MAX_INVENTORY_BYTES}-byte'
             ' aggregate limit.'
         )
-    for number, path, size in sorted(records):
-        yield number, read_image_metadata(source, path, size)
+    if progress is not None:
+        progress(
+            f'Playlist listing completed in {time.monotonic() - started:.1f}s:'
+            f' {len(records)} files, {sum(size for _, _, size in records)} bytes.'
+        )
+    for index, (number, path, size) in enumerate(sorted(records), 1):
+        reading_started = time.monotonic()
+        if progress is not None:
+            progress(
+                f'Reading {path!r} with 7z ({index}/{len(records)},'
+                f' {size} bytes; {reading_started - started:.1f}s elapsed)...'
+            )
+        data = read_image_metadata(source, path, size)
+        if progress is not None:
+            progress(
+                f'Read {path!r} in'
+                f' {time.monotonic() - reading_started:.1f}s.'
+            )
+        yield number, data
+        del data
 
 
 def image_playlists(source: Path) -> list[tuple[int, bytes]]:
@@ -1103,7 +1127,7 @@ def inventory(
     if source.is_dir():
         playlists = _iter_directory_playlists(source)
     elif source.is_file() or source.is_block_device():
-        playlists = _iter_image_playlists(source)
+        playlists = _iter_image_playlists(source, progress=progress)
     else:
         raise ValueError(
             'Source is not a disc directory, image file or block device:'

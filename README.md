@@ -77,6 +77,8 @@ repeated playlists** to reveal them.
 DVD discovery and Blu-ray Inspect use the configured minimum duration, which
 defaults to zero minutes. If playlist analysis is unavailable, normal Inspect
 continues.
+For images and devices, Activity logs playlist listing and each metadata
+extraction with sizes and elapsed times to help identify slow reads.
 Previews use mpv and its own track choices, not the copy selections.
 
 ## Copy several DVD titles
