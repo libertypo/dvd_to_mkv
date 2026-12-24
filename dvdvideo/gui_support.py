@@ -79,6 +79,18 @@ def filename_stem(name: str) -> str:
     )
 
 
+def validate_filename_stem(name: str) -> None:
+    if name != filename_stem(name):
+        raise ValueError(
+            "Filename must be at most 160 UTF-8 bytes, without path"
+            " separators, reserved characters, or leading/trailing dots."
+        )
+    if name.lower().endswith((".mkv", ".m2ts")):
+        raise ValueError(
+            "Filename must be a stem without an .mkv or .m2ts extension."
+        )
+
+
 class OperationCancelled(Exception):
     pass
 
@@ -428,15 +440,7 @@ def validate_output_paths(
     operation.check_cancelled()
     paths = [output]
     if is_bluray and os.path.isdir(output):
-        if name != filename_stem(name):
-            raise ValueError(
-                "Filename must be at most 160 UTF-8 bytes, without path"
-                " separators, reserved characters, or leading/trailing dots."
-            )
-        if name.lower().endswith((".mkv", ".m2ts")):
-            raise ValueError(
-                "Filename must be a stem without an .mkv or .m2ts extension."
-            )
+        validate_filename_stem(name)
         paths = [
             os.path.join(
                 output,

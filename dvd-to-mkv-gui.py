@@ -103,7 +103,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         self.source_workflow = SourceWorkflow()
         self.lifecycle = WorkerLifecycle()
         self.suggested_name: str = ""
-        self.suggested_output: str = ""
         self.mode_outputs: dict[bool, str] = {False: "", True: ""}
         self.output_mode: bool = False
         self.close_dialog: ResponseWindow | None = None
@@ -994,13 +993,11 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         self.view.inspect_streams_button.set_visible(is_bluray)
         self.view.streams_box.set_visible(is_bluray)
         self.view.select_all_streams_button.set_visible(is_bluray)
-        self.view.name_row.set_visible(is_bluray)
+        self.view.name_row.set_visible(True)
         self.view.format_box.set_visible(is_bluray)
         self.view.dvd_title_row.set_visible(not is_bluray)
         self.view.output_entry.set_placeholder_text(
-            self.translate(
-                "Choose output directory" if is_bluray else "Choose output MKV"
-            )
+            self.translate("Choose output directory")
         )
         requires_reinspection = self.selection.requires_reinspection
         self.clear_rows()
@@ -1147,14 +1144,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         if self.view.name_entry.get_text() in ("", self.suggested_name):
             self.view.name_entry.set_text(suggestion)
         self.suggested_name: str = suggestion
-        if not self.view.bluray_button.get_active():
-            output: str = f"{suggestion}.mkv" if suggestion else ""
-            if self.view.output_entry.get_text() in (
-                "",
-                self.suggested_output,
-            ):
-                self.view.output_entry.set_text(output)
-            self.suggested_output: str = output
 
     def choose_source_file(self, *_args: Any) -> None:
         self.choose_path(
@@ -1167,10 +1156,9 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         )
 
     def choose_output(self, *_args: Any) -> None:
-        action: str = (
-            "select_folder" if self.view.bluray_button.get_active() else "save"
+        self.choose_path(
+            "Choose output", "select_folder", self.view.output_entry
         )
-        self.choose_path("Choose output", action, self.view.output_entry)
 
     def choose_path(self, title: str, action: str, entry: Gtk.Entry) -> None:
         if self.lifecycle.running or self.lifecycle.closing:
@@ -1354,7 +1342,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         self.mode_outputs = {False: "", True: ""}
         self.view.name_entry.set_text("")
         self.suggested_name = ""
-        self.suggested_output = ""
         if self.details_window is not None:
             self.details_window.destroy()
             self.details_window = None

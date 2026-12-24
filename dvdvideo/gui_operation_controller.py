@@ -59,7 +59,7 @@ from dvdvideo.gui_operations import (
 )
 from dvdvideo.gui_preferences import Profile, SourcePreferences
 from dvdvideo.gui_selection import SelectionCoordinator
-from dvdvideo.gui_support import ManagedProcess
+from dvdvideo.gui_support import ManagedProcess, validate_filename_stem
 from dvdvideo.gui_translation import identity
 
 PLAYLIST_ANALYSIS_TIMEOUT = 60
@@ -151,8 +151,17 @@ def dvd_batch_inputs_match(
         and left.is_bluray == right.is_bluray
         and left.generation == right.generation
         and left.output_path == right.output_path
+        and left.output_name == right.output_name
         and left.profile == right.profile
     )
+
+
+def dvd_output_path(inputs: OperationInputs) -> str:
+    name = inputs.output_name.strip()
+    if not name:
+        raise ValueError("Choose a filename for the DVD output.")
+    validate_filename_stem(name)
+    return os.path.join(inputs.output_path, name + ".mkv")
 
 
 class OperationController:
@@ -245,13 +254,22 @@ class OperationController:
                 )
                 if streams == ():
                     break
+        try:
+            output = (
+                dvd_output_path(inputs)
+                if not is_bluray and not inspect
+                else inputs.output_path if not inspect else ""
+            )
+        except ValueError as error:
+            self.hooks.runtime.log(str(error))
+            return None
         request = CommandInput(
             script_path=inputs.script_path,
             source=source,
             is_bluray=is_bluray,
             inspect=inspect,
             minimum_minutes=inputs.minimum_minutes,
-            output=inputs.output_path if not inspect else "",
+            output=output,
             output_format=(
                 inputs.output_format or "auto"
                 if is_bluray and not inspect else "auto"
@@ -279,7 +297,7 @@ class OperationController:
             else {}
         )
         return OutputSpec(
-            inputs.output_path or ("." if is_bluray else ""),
+            (inputs.output_path or ".") if is_bluray else dvd_output_path(inputs),
             is_bluray,
             inputs.output_name.strip(),
             tuple(selected),
@@ -405,6 +423,11 @@ class OperationController:
                 "DVD batch not started because the source or settings changed."
             )
             return
+        try:
+            output_path = dvd_output_path(inputs)
+        except ValueError as error:
+            self.hooks.runtime.log(str(error))
+            return
         operation = self.lifecycle.begin()
         self.hooks.runtime.cancel_drive_scan()
         self.hooks.ui.invalidate_choosers()
@@ -419,7 +442,7 @@ class OperationController:
             source=inputs.source,
             is_bluray=False,
             collect=False,
-            output=OutputSpec(inputs.output_path, False, "", (), ()),
+            output=OutputSpec(output_path, False, "", (), ()),
             restored_source_settings=(
                 self.selection.restored_source is not None
                 and self.selection.restored_source.source == inputs.source
