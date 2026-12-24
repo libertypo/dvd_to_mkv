@@ -80,7 +80,6 @@ class ActivityCallbacks(Protocol):
 
     def scroll_log_to_end(self, *args: object) -> None: ...
     def on_log_scrolled(self, adjustment: Gtk.Adjustment) -> None: ...
-    def setup_click_diagnostics(self, button: Gtk.Button) -> None: ...
     def show_legal_notice(self, *args: object) -> None: ...
 
 
@@ -308,7 +307,6 @@ class WindowView:
         self.inspect_streams_button.connect(
             "clicked", self.callbacks.inspect_streams
         )
-        self.callbacks.setup_click_diagnostics(self.inspect_streams_button)
         self.select_all_streams_button = Gtk.Button(label="Select All Tracks")
         self.select_all_streams_button.set_tooltip_text(
             TOOLTIPS["select_all_tracks"]

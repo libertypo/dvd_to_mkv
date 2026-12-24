@@ -104,7 +104,6 @@ class DialogHooks:
 
 @dataclass(frozen=True)
 class OperationUiHooks:
-    log_inspect_action: Callable[[], None]
     set_busy: Callable[[bool], None]
     set_status: Callable[[str], None]
     invalidate_choosers: Callable[[], None]
@@ -1033,7 +1032,6 @@ class OperationController:
     def inspect_streams(self) -> None:
         inputs = self.hooks.get_inputs()
         if self.selection.requires_reinspection:
-            self.hooks.ui.log_inspect_action()
             self.hooks.runtime.log(
                 "Inspect the current disc again before using its selections."
             )
@@ -1043,14 +1041,12 @@ class OperationController:
             or inputs.detecting
             or self.lifecycle.closing
         ):
-            self.hooks.ui.log_inspect_action()
             self.hooks.runtime.log(
                 "Wait for the current operation before inspecting streams."
             )
             return
         selected = self.selected_for_copy(inputs)
         if len(selected) != 1:
-            self.hooks.ui.log_inspect_action()
             self.hooks.runtime.log(
                 "Select exactly one playlist to inspect its streams."
             )
@@ -1064,7 +1060,6 @@ class OperationController:
                 "Inspect the current disc again before using its selections."
             )
             return
-        self.hooks.ui.log_inspect_action()
         if (
             self.lifecycle.running
             or inputs.detecting
