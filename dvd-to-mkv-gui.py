@@ -398,7 +398,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
                     ),
                 ),
                 ui=OperationUiHooks(
-                    log_inspect_action=self.log_inspect_action,
                     set_busy=self.set_busy,
                     set_status=self.set_status,
                     invalidate_choosers=self.invalidate_choosers,
@@ -569,28 +568,6 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
                 else None
             ),
         )
-
-    def log_inspect_action(self) -> None:
-        if self.click_diagnostics is not None:
-            self.click_diagnostics.log_action("Inspect Tracks activated")
-
-    def setup_click_diagnostics(self, button: Gtk.Button) -> None:
-        self.click_diagnostics = None
-        if os.environ.get("DVD_BACKUP_DEBUG_CLICKS") == "1":
-            try:
-                from dvd_to_mkv_click_diagnostics import ClickDiagnostics
-            except ModuleNotFoundError as error:
-                if error.name != "dvd_to_mkv_click_diagnostics":
-                    raise
-                self.log(
-                    "Click diagnostics unavailable: install"
-                    " dvd_to_mkv_click_diagnostics on the Python import path."
-                )
-                return
-
-            self.click_diagnostics = ClickDiagnostics(
-                self, button, self.click_diagnostic_state, self.log
-            )
 
     def set_rows_active(self, *, streams: bool = False) -> None:
         if (
@@ -1760,21 +1737,9 @@ class DvdToMkvWindow(Gtk.ApplicationWindow):
         dialog.connect("response", response)
         dialog.present()
 
-    def click_diagnostic_state(self) -> str:
-        selected = self.listing_view.active_ids()
-        return (
-            f"running={self.lifecycle.running},"
-            f" detecting={self.source_workflow.detecting},"
-            f" closing={self.lifecycle.closing},"
-            " inspect-sensitive="
-            f"{self.view.inspect_streams_button.is_sensitive()},"
-            f" selected={','.join(selected) or 'none'}"
-        )
-
     def inspect_streams(self, *_args: Any) -> None:
         playlist = self.view.track_playlist_combo.get_active_id()
         if playlist is None:
-            self.log_inspect_action()
             self.log(
                 "Choose a playlist to inspect its video, audio, and subtitles."
             )
