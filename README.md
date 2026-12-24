@@ -38,6 +38,8 @@ Keep the included `dvdvideo/` folder beside the scripts, then run:
 
 The Activity pane tells you what's happening and shows any errors.
 Existing output files won't be overwritten.
+For DVD copies, choose an output directory and enter a filename without the
+`.mkv` extension.
 
 On first launch the app shows a short legal notice. Use **Legalese
 Pleasantries** to read the full notice at any time.
@@ -84,7 +86,8 @@ Previews use mpv and its own track choices, not the copy selections.
 ## Copy several DVD titles
 
 For an episode disc, choose a profile with audio or subtitle languages and
-an output MKV filename, then select **Batch Titles**. Title discovery requires
+select **Batch Titles**. The filename is used as the base for each title,
+for example `Movie-title-01.mkv`. Title discovery requires
 `lsdvd`. Choose the titles and select **Prepare Batch**; this only prepares
 them. Select **Copy Selected** to review the tracks and output paths, then
 **Start Copy** to begin. Cancelling the confirmation keeps the batch.

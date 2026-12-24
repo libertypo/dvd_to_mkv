@@ -190,7 +190,7 @@ class WindowView:
         self.output_entry: Gtk.Entry = add_path_row(
             output_box,
             "Output",
-            "Choose output MKV or directory",
+            "Choose output directory",
             self.callbacks.choose_output,
             tooltip=TOOLTIPS["output"],
         )
