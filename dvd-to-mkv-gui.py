@@ -14,9 +14,11 @@ from typing import Any
 import gi
 
 gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
 
-from gi.repository import Gio, GLib, Gtk  # type: ignore[reportMissingModuleSource]  # noqa: I001
+from gi.repository import Gdk, Gio, GLib, Gtk  # type: ignore[reportMissingModuleSource]  # noqa: I001
 
+import dvdvideo
 from dvdvideo.gui_support import ManagedProcess, filename_stem
 from dvdvideo.gui_activity import ActivityBuffer, clean_text
 from dvdvideo.gui_preferences import (
@@ -2289,6 +2291,16 @@ class DvdToMkvApplication(Gtk.Application):
         show_window = Gio.SimpleAction.new("show-window", None)
         show_window.connect("activate", lambda *_args: self.activate())
         self.add_action(show_window)
+
+    def do_startup(self) -> None:
+        Gtk.Application.do_startup(self)
+        display = Gdk.Display.get_default()
+        if display is not None:
+            theme = Gtk.IconTheme.get_for_display(display)
+            theme.add_search_path(
+                os.path.join(os.path.dirname(dvdvideo.__file__), "icons")
+            )
+        Gtk.Window.set_default_icon_name("org.local.dvd_to_mkv")
 
     def do_activate(self) -> None:
         self.withdraw_notification("operation-completion")

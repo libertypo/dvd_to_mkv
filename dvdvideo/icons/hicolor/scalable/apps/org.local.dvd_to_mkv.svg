@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="disc" cx="38%" cy="28%" r="76%">
+      <stop offset="0" stop-color="#f8fafb"/>
+      <stop offset=".32" stop-color="#e6eaeb"/>
+      <stop offset=".62" stop-color="#b8c2c7"/>
+      <stop offset=".84" stop-color="#eef1f1"/>
+      <stop offset="1" stop-color="#84939b"/>
+    </radialGradient>
+    <linearGradient id="spectrum" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#eaaec3"/>
+      <stop offset=".22" stop-color="#e4d7a1"/>
+      <stop offset=".45" stop-color="#a8d7bd"/>
+      <stop offset=".68" stop-color="#99c9dc"/>
+      <stop offset=".86" stop-color="#b9b0da"/>
+      <stop offset="1" stop-color="#edbbcf"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".85"/>
+      <stop offset=".44" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#44555f" stop-opacity=".3"/>
+    </linearGradient>
+    <radialGradient id="hub">
+      <stop offset="0" stop-color="#53636b"/>
+      <stop offset=".35" stop-color="#829298"/>
+      <stop offset=".38" stop-color="#f2f5f4"/>
+      <stop offset=".68" stop-color="#bdc8ca"/>
+      <stop offset=".88" stop-color="#e8eeee"/>
+      <stop offset="1" stop-color="#929fa4"/>
+    </radialGradient>
+    <clipPath id="disc-clip">
+      <circle cx="128" cy="128" r="115"/>
+    </clipPath>
+  </defs>
+  <circle cx="128" cy="129" r="119" fill="#43505a" opacity=".22"/>
+  <circle cx="128" cy="126" r="116" fill="url(#disc)" stroke="#819096" stroke-width="2"/>
+  <g clip-path="url(#disc-clip)" opacity=".55">
+    <path d="M128 126 36 42 13 112 128 126" fill="url(#spectrum)"/>
+    <path d="M128 126 171 17 232 76 128 126" fill="url(#spectrum)"/>
+    <path d="M128 126 240 147 205 222 128 126" fill="url(#spectrum)"/>
+    <path d="M128 126 101 243 24 198 128 126" fill="url(#spectrum)"/>
+    <path d="M128 126 16 107 22 161Z" fill="#fff" opacity=".28"/>
+    <path d="M128 126 232 70 242 110Z" fill="#fff" opacity=".3"/>
+    <path d="M128 126 191 225 159 240Z" fill="#fff" opacity=".3"/>
+    <path d="M128 126 57 225 29 192Z" fill="#fff" opacity=".28"/>
+    <circle cx="128" cy="126" r="108" fill="none" stroke="#fff" stroke-opacity=".48" stroke-width="1"/>
+    <circle cx="128" cy="126" r="99" fill="none" stroke="#83979f" stroke-opacity=".25" stroke-width="1"/>
+    <circle cx="128" cy="126" r="83" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1"/>
+    <circle cx="128" cy="126" r="69" fill="none" stroke="#87989d" stroke-opacity=".22" stroke-width="1"/>
+  </g>
+  <circle cx="128" cy="126" r="115" fill="url(#shine)"/>
+  <circle cx="128" cy="126" r="39" fill="url(#hub)" stroke="#849397" stroke-width="1.5"/>
+  <circle cx="128" cy="126" r="30" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+  <circle cx="128" cy="126" r="17" fill="#53646b" stroke="#d7e0e0" stroke-width="3"/>
+  <circle cx="128" cy="126" r="11" fill="#d2dada"/>
+  <circle cx="128" cy="126" r="6" fill="#66777b"/>
+</svg>
